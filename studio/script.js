@@ -97,6 +97,7 @@ let ahakoYoutubeSession541a = null;
   const commerceSupportPolicy = $('#commerceSupportPolicy');
   const commerceSupportEnabled = $('#commerceSupportEnabled');
   const commerceModeFree = $('#commerceModeFree');
+  const commerceFirstRead = $('#commerceFirstRead');
   const commerceModePurchase = $('#commerceModePurchase');
   const commerceModeLocked = $('#commerceModeLocked');
   const commerceLockField = $('#commerceLockField');
@@ -1034,6 +1035,9 @@ let ahakoYoutubeSession541a = null;
     commerceRevenueSummary.innerHTML=`<strong>販売価格 ¥${amount.toLocaleString('ja-JP')} → あなたの売上 ¥${author.toLocaleString('ja-JP')}</strong><span>作者 ${bps/100}% ／ あ箱 ${(10000-bps)/100}%</span>`;
   }
   function renderCommercePriceUI(){
+    const firstReadField=$('#commerceFirstReadField');
+    if(firstReadField)firstReadField.style.display=commerceModeFree?.checked?'block':'none';
+    if(commerceFirstRead)commerceFirstRead.disabled=!commerceModeFree?.checked;
     const paid=Boolean(commerceModePurchase?.checked||commerceModeLocked?.checked);
     const locked=Boolean(commerceModeLocked?.checked);
     const readerPrice=Boolean(commerceSupportEnabled?.checked);
@@ -1066,6 +1070,9 @@ let ahakoYoutubeSession541a = null;
   function applyCommerceDraftToDocument(doc){
     if(!doc||typeof doc!=='object')return;
     const settings=currentCommerceSettings();
+    doc.sharing ||= {};
+    if(settings.mode==='copy' && commerceFirstRead?.checked)doc.sharing.firstReadFree=true;
+    else delete doc.sharing.firstReadFree;
     doc.commerce ||= {};
     doc.commerce.ownCopyGate={...(doc.commerce.ownCopyGate||{}),schemaVersion:'1',mode:settings.mode,...(settings.mode==='locked'?{lockScene:settings.lockScene}:{})};
     doc.studio ||= {};
@@ -1073,6 +1080,7 @@ let ahakoYoutubeSession541a = null;
   }
   function restoreCommercePriceUI(doc){
     const settings=commerceDraftSettings(doc);
+    if(commerceFirstRead)commerceFirstRead.checked=doc?.sharing?.firstReadFree===true;
     if(commerceModeFree)commerceModeFree.checked=['free','copy'].includes(settings.mode);
     if(commerceModePurchase)commerceModePurchase.checked=settings.mode==='purchase';
     if(commerceModeLocked)commerceModeLocked.checked=settings.mode==='locked';
@@ -1613,6 +1621,7 @@ let ahakoYoutubeSession541a = null;
     coverStartMode=workingDocument?.cover?.startMode==='comic'?'comic':'scene';
     coverStartTrigger=normalizeCoverStartTrigger(workingDocument?.cover?.startTrigger);
     if(workingDocument)ensureMasterIdentity(workingDocument);
+    restoreCommercePriceUI(row.document);
     currentDraftId=row.id;localStorage.setItem(DRAFT_LAST_KEY,row.id);
     selectedSceneIndex=Math.max(0,Number(row.selectedSceneIndex)||0);
     easySourceDirty=Boolean(row.easySourceDirty);
@@ -2149,6 +2158,7 @@ let ahakoYoutubeSession541a = null;
     requestPersistentDraftStorage();
     if(!await prepareWorkReplacement())return false;
     workingDocument=null;coverStartMode='scene';coverStartTrigger='tap';relayEnabled=true;refreshRelayPolicyUI();if(ownCopyEnabledInput){ownCopyEnabledInput.checked=true;ownCopyEnabledInput.disabled=true;}if(commerceModeFree)commerceModeFree.checked=true;if(commerceModePurchase)commerceModePurchase.checked=false;if(commerceModeLocked)commerceModeLocked.checked=false;if(commerceSupportEnabled)commerceSupportEnabled.checked=false;if(commerceAmountInput)commerceAmountInput.value='100';renderCommercePriceUI();easySourceDirty=true;protectedResplitPending=false;selectedSceneIndex=0;autoRecProgress={nextIndex:0,recordedCount:0};
+    if(commerceFirstRead)commerceFirstRead.checked=false;
     await clearWorkingDraftCache();
     currentDraftId=createDraftId();localStorage.setItem(DRAFT_LAST_KEY,currentDraftId);
     latestPublishedId='';
@@ -3437,7 +3447,7 @@ let ahakoYoutubeSession541a = null;
         typography:{ fontFamily:selectedFont }
       },
       player:{ navigation:{ allowPrevious:true } },
-      sharing:{ relay:{ schemaVersion:'1', enabled:Boolean(relayEnabled) }, ownCopy:{ schemaVersion:'1', enabled:true } },
+      sharing:{ relay:{ schemaVersion:'1', enabled:Boolean(relayEnabled) }, ownCopy:{ schemaVersion:'1', enabled:true }, ...(currentCommerceSettings().mode==='copy'&&commerceFirstRead?.checked?{firstReadFree:true}:{}) },
       commerce:{ ownCopyGate:{ schemaVersion:'1', mode:commerceModeLocked?.checked?'locked':(commerceModePurchase?.checked?'purchase':(commerceSupportEnabled?.checked?'reader_price':'copy')), ...(commerceModeLocked?.checked?{lockScene:Math.max(2,Math.floor(Number(commerceLockSceneInput?.value||2)))}:{}) } },
       studio:{ commerceDraft:{ schemaVersion:'1', mode:commerceModeLocked?.checked?'locked':(commerceModePurchase?.checked?'purchase':(commerceSupportEnabled?.checked?'reader_price':'copy')), currency:'JPY', ...((commerceModePurchase?.checked||commerceModeLocked?.checked)?{amount:Math.floor(Number(commerceAmountInput?.value||100))}:{amount:100}), ...(commerceModeLocked?.checked?{lockScene:Math.max(2,Math.floor(Number(commerceLockSceneInput?.value||2)))}:{}) } },
       cover:{
@@ -10253,7 +10263,7 @@ async function makeStoreZip(entries,onProgress=null){
     markDirty?.();
   });
   commerceLockSceneInput?.addEventListener('input',()=>{renderCommercePriceUI();if(!workingDocument)ensureWorkingDocumentFromEasy();syncEasyShellToWorkingDocument();loadSceneIntoFields();syncEasyPublishButton();scheduleDraftSave(120);markDirty?.();});
-  [commerceModeFree,commerceSupportEnabled,commerceModePurchase,commerceModeLocked].forEach(el=>el?.addEventListener('change',()=>{
+  [commerceModeFree,commerceSupportEnabled,commerceModePurchase,commerceModeLocked,commerceFirstRead].forEach(el=>el?.addEventListener('change',()=>{
     if(!workingDocument)ensureWorkingDocumentFromEasy();
     if(ownCopyEnabledInput){ownCopyEnabledInput.checked=true;ownCopyEnabledInput.disabled=true;}
     renderCommercePriceUI();syncEasyShellToWorkingDocument();loadSceneIntoFields();syncEasyPublishButton();scheduleDraftSave(80);

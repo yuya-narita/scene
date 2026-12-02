@@ -16,6 +16,8 @@
   const introCoverDim = document.getElementById('publicIntroCoverDim');
   const startButton = document.getElementById('publicStart');
   const continueButton = document.getElementById('publicContinue');
+  const rereadCopyButton = document.getElementById('publicRereadCopy');
+  const firstReadNote = document.getElementById('publicFirstReadNote');
   const shelfReturnLink = document.getElementById('publicShelfReturn');
 
   const ending = document.getElementById('publicEnding');
@@ -37,6 +39,7 @@
   let documentData = null;
   let sceneReachTracker=null,sceneReachReady=false;
   let ownCopyReady=Promise.resolve(null);
+  let rereadPreview=false;
   let shellBound = false;
   let muted = false;
   const reportButton=document.getElementById('publicReportButton');
@@ -340,8 +343,47 @@
     }catch(_){}
   }
 
+  function firstReadEnabled(doc=documentData) {
+    return !isOperatorGuide() && Boolean(currentWorkId()) && doc?.sharing?.firstReadFree===true &&
+      doc?.sharing?.ownCopy?.enabled===true && commerceGateMode(doc)==='copy' && !commercePreviewLocked(doc);
+  }
+
+  function firstReadKey() {return 'ahako:first-read:v1:'+currentWorkId();}
+
+  function completedFirstRead() {
+    try{return localStorage.getItem(firstReadKey())==='1';}catch(_){return false;}
+  }
+
+  function rereadSceneCount() {return Math.max(0,Math.min(3,(documentData?.scenes?.length||0)-1));}
+
+  async function resolveRereadPreview(doc, ownershipRequest) {
+    if(!firstReadEnabled(doc) || !completedFirstRead() || params.get('payment'))return false;
+    let timer;
+    try {
+      const state=await Promise.race([
+        ownershipRequest,
+        new Promise(resolve=>{timer=setTimeout(resolve,4500);})
+      ]);
+      return state?.owned===false && state.commerce?.mode==='copy';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function syncFirstReadCover() {
+    intro.toggleAttribute('data-first-read',firstReadEnabled());
+    intro.toggleAttribute('data-reread-preview',rereadPreview);
+    continueButton.hidden=rereadPreview || safeProgress()<=0;
+    startButton.hidden=rereadPreview && rereadSceneCount()===0;
+    startButton.textContent=rereadPreview?'冒頭を試し読み':'はじめる';
+    rereadCopyButton.hidden=!rereadPreview;
+    firstReadNote.hidden=!firstReadEnabled();
+    firstReadNote.textContent=rereadPreview?'読了済みです。全文の再読はMY COPYで。':'初読は無料。再読はMY COPYで。';
+  }
+
   function safeProgress() {
-    const n = Number(localStorage.getItem(storageKey()));
+    let n=0;
+    try{n=Number(localStorage.getItem(storageKey()));}catch(_){}
     return Number.isInteger(n) && n > 0 && documentData?.scenes?.[n] ? n : 0;
   }
 
@@ -656,7 +698,7 @@
     applyPublicCoverTypography(doc);
     buildEnding(doc);
     ownCopyReady=syncPublicOwnCopy(doc);
-    continueButton.hidden = safeProgress() <= 0;
+    syncFirstReadCover();
   }
 
   function currentWorkId(){
@@ -847,7 +889,7 @@
     ownCopyButton.textContent='購入状態を確認しています…';
     try{
       const ownership=await fetchCommerceOwnership();
-      if(ownership?.owned){showAlreadyPurchased();return;}
+      if(ownership?.owned){showAlreadyPurchased();return {owned:true};}
       ownCopyButton.textContent='価格を確認しています…';
       const commerce=await fetchCanonicalCommerce(doc);
       if(!commerce||commerce.status!=='active'||!['copy','purchase','reader_price','support'].includes(String(commerce.mode||''))||!Number.isInteger(Number(commerce.amount))){
@@ -858,7 +900,7 @@
       ownCopyButton.textContent=commercePreviewLocked(doc)?`${formatJPY(amount)}で続きを読む`:(commerce.mode==='copy'?`${formatJPY(amount)}でMY COPYを発行`:((commerce.mode==='reader_price'||commerce.mode==='support')?'価格を決めてMY COPYを受け取る':`${formatJPY(amount)}で購入して受け取る`));
       ownCopyButton.onclick=()=>purchasePublicOwnCopy(commerce);
       if(ownCopyStatus)ownCopyStatus.textContent=commercePreviewLocked(doc)?'購入すると、この続きから再開します。MY COPYも本棚に届きます。':'決済後、この作品を自分の本棚に受け取れます。';
-      return {commerce};
+      return {commerce,owned:ownership?.owned};
     }catch(error){
       console.warn('Commerce price lookup failed',error);
       ownCopyButton.disabled=false;
@@ -1354,6 +1396,7 @@
     const doc = hydratePublicAudio(await response.json());
     ScenePlayerCore.validate(doc);
     documentData = doc;
+    rereadPreview=false;
     syncPublicPageVideos();
     try{sceneReachTracker?.dispose();sceneReachTracker=window.AhakoSceneReach?.create(currentWorkId(),doc.readingMeasurement)||null;}catch(_){sceneReachTracker=null;}sceneReachReady=false;
     if(commercePreviewLocked(doc)&&!params.get('payment')){
@@ -1371,6 +1414,12 @@
       }catch(error){console.warn('Paid access probe failed',error);}
     }
     applyDocumentMeta(doc);
+    if(firstReadEnabled(doc) && completedFirstRead() && !params.get('payment')){
+      const preview=await resolveRereadPreview(doc,ownCopyReady);
+      if(documentData!==doc)return;
+      rereadPreview=preview;
+      syncFirstReadCover();
+    }
     if(!isOperatorGuide()&&/^[A-Za-z0-9_-]{6,80}$/.test(currentWorkId()||'')){let canonical=document.querySelector('link[rel="canonical"]');if(!canonical){canonical=document.createElement('link');canonical.rel='canonical';document.head.append(canonical);}canonical.href='https://scene-studio-api.a-hako.workers.dev/book/'+encodeURIComponent(currentWorkId());}
     for(const [key,target]of [['intro',intro],['ending',document.getElementById('publicEndingUtilities')||document.getElementById('publicEndingActions')]]){
       if(!target)continue;let share=target.querySelector('[data-public-share]');
@@ -1488,11 +1537,12 @@
   window.addEventListener('pagehide',clearDeliveryWarm);
 
   function onSceneChange(e) {
+    if(rereadPreview)return;
     const index = Number(e.detail?.index);
     if(Number.isInteger(index))scheduleDeliveryWarm(index);
     if(sceneReachReady&&!host.hidden){sceneReachTracker?.reach(index);if(Number.isInteger(index))observeReadingReturn();}
     if (Number.isInteger(index) && index > 0) {
-      localStorage.setItem(storageKey(), String(index));
+      try{localStorage.setItem(storageKey(), String(index));}catch(_){}
     }
     if(e.detail?.direction==='next'){
       analyticsSceneAdvances += 1;
@@ -1563,9 +1613,17 @@
 
   function onEnd() {
     clearDeliveryWarm();
+    if(rereadPreview){
+      returnToCover();
+      showShopEntry({confirmPurchase:false, heading:'読み返すなら、MY COPY'});
+      return;
+    }
+    if(firstReadEnabled()){
+      try{localStorage.setItem(firstReadKey(),'1');}catch(_){}
+    }
     if(!commercePreviewLocked(documentData))void window.AhakoSceneLetter?.show(currentWorkId(),ending);
     setShelfReturnReading(false);
-    if(!commercePreviewLocked(documentData))localStorage.removeItem(storageKey());
+    if(!commercePreviewLocked(documentData)){try{localStorage.removeItem(storageKey());}catch(_){}}
     if(resonanceSession?.valid){
       if(player?.auto)invalidateResonance();
       else if(resonanceSession.samples.length===(documentData?.scenes?.length||1)-1)recordResonanceBoundary((documentData?.scenes?.length||1)-1);
@@ -1640,11 +1698,12 @@
 
   let shopEntryActive=false,shopEntryConsumed=false;
   function leaveShopEntry(){if(!shopEntryActive)return;shopEntryActive=false;ending.classList.remove('is-shop-entry','is-shop-preparing');buildEnding(documentData);}
-  function showShopEntry(){
+  function showShopEntry({confirmPurchase=true,heading=null}={}){
     shopEntryConsumed=true;shopEntryActive=true;intro.hidden=true;host.hidden=true;ending.hidden=false;ending.classList.add('is-visible','is-shop-entry');setReportVisible(false);
-    endingLabel.textContent=String(documentData?.title||'この一冊を、本棚へ');endingLabel.hidden=false;endingLeft.hidden=true;endingRight.hidden=true;
-    const label=endingCoverButton?.querySelector('strong');if(label)label.textContent='まず読んでみる';
+    endingLabel.textContent=heading||String(documentData?.title||'この一冊を、本棚へ');endingLabel.hidden=false;endingLeft.hidden=true;endingRight.hidden=true;
+    const label=endingCoverButton?.querySelector('strong');if(label)label.textContent=confirmPurchase?'まず読んでみる':'表紙に戻る';
     const next=new URL(location.href);next.searchParams.delete('shop');history.replaceState(null,'',next.toString());
+    if(!confirmPurchase)return;
     ending.classList.add('is-shop-preparing');
     // The bookstore purchase click is the explicit intent. Reuse the existing
     // confirmation and payment flow once; never auto-pay or bypass consent.
@@ -1687,6 +1746,11 @@
   }
 
   async function ensurePlayer(startAt = 0) {
+    if(rereadPreview){
+      const count=rereadSceneCount();
+      if(count===0){showShopEntry({confirmPurchase:false,heading:'読み返すなら、MY COPY'});return;}
+      startAt=0;
+    }
     clearDeliveryWarm();
     sceneReachReady=false;
     leaveShopEntry();
@@ -1736,7 +1800,10 @@
 
     bindPublicControls();
 
-    player.load(documentData, { startAt });
+    const playbackDoc=rereadPreview
+      ? {...documentData,scenes:documentData.scenes.slice(0,rereadSceneCount()),ending:{}}
+      : documentData;
+    player.load(playbackDoc, { startAt });
     const ep=String(documentData?.metadata?.episode||documentData?.episode||'').trim();
     const epTitle=String(documentData?.metadata?.episodeTitle||documentData?.episodeTitle||'').trim();
     if(player.els?.title)player.els.title.textContent=[ep,epTitle].filter(Boolean).join(' ・ ') || documentData.title || '';
@@ -1746,8 +1813,10 @@
     // begin() unlocks audio and enters Scene 1/continue Scene from the same
     // trusted user gesture that pressed START / CONTINUE.
     player.begin();
-    sendAnalytics('read_start',{index:startAt});
-    measureReading('read_start',startAt);
+    if(!rereadPreview){
+      sendAnalytics('read_start',{index:startAt});
+      measureReading('read_start',startAt);
+    }
 
     await openingBreath();
 
@@ -1765,11 +1834,11 @@
     // Resonance measures readable time. The public opening breath is not
     // operable by the reader, so Scene 1 starts when the reading surface is
     // actually revealed rather than ~690ms earlier at audio unlock.
-    scheduleDeliveryWarm(player?.index ?? startAt);
+    if(!rereadPreview)scheduleDeliveryWarm(player?.index ?? startAt);
     beginResonanceClock(performance.now());
     host.style.visibility = '';
     host.style.pointerEvents = '';
-    sceneReachReady=Boolean(player)&&!host.hidden;
+    sceneReachReady=!rereadPreview&&Boolean(player)&&!host.hidden;
     if(sceneReachReady){sceneReachTracker?.reach(Number.isInteger(player?.index)?player.index:startAt);observeReadingReturn();}
     // V128 — Public Player has an outer cover/opening shell. Core focuses the
     // stage during begin(), but openingBreath() keeps the Player hidden and the
@@ -1807,8 +1876,12 @@
     startButton.click();
   });
   startButton.addEventListener('click', () => {
-    localStorage.removeItem(storageKey());
+    if(!rereadPreview){try{localStorage.removeItem(storageKey());}catch(_){}}
     ensurePlayer(0);
+  });
+
+  rereadCopyButton.addEventListener('click',()=>{
+    if(rereadPreview)showShopEntry({confirmPurchase:false,heading:'読み返すなら、MY COPY'});
   });
 
   continueButton.addEventListener('click', () => {
@@ -1820,7 +1893,7 @@
   });
 
   restartButton?.addEventListener('click', () => {
-    localStorage.removeItem(storageKey());
+    if(!rereadPreview){try{localStorage.removeItem(storageKey());}catch(_){}}
     ending.classList.remove('is-visible');
     ending.hidden = true;
     ensurePlayer(0);
