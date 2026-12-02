@@ -1622,7 +1622,7 @@
     clearDeliveryWarm();
     if(rereadPreview){
       returnToCover();
-      showShopEntry({confirmPurchase:false, heading:'読み返すなら、MY COPY'});
+      showRereadOffer();
       return;
     }
     if(firstReadEnabled()){
@@ -1704,7 +1704,7 @@
   }
 
   let shopEntryActive=false,shopEntryConsumed=false;
-  function leaveShopEntry(){if(!shopEntryActive)return;shopEntryActive=false;ending.classList.remove('is-shop-entry','is-shop-preparing');buildEnding(documentData);}
+  function leaveShopEntry(){if(!shopEntryActive)return;shopEntryActive=false;ending.classList.remove('is-shop-entry','is-shop-preparing','is-reread-offer');buildEnding(documentData);}
   function showShopEntry({confirmPurchase=true,heading=null}={}){
     shopEntryConsumed=true;shopEntryActive=true;intro.hidden=true;host.hidden=true;ending.hidden=false;ending.classList.add('is-visible','is-shop-entry');setReportVisible(false);
     endingLabel.textContent=heading||String(documentData?.title||'この一冊を、本棚へ');endingLabel.hidden=false;endingLeft.hidden=true;endingRight.hidden=true;
@@ -1716,6 +1716,11 @@
     // confirmation and payment flow once; never auto-pay or bypass consent.
     ownCopyReady.then(async result=>{if(!shopEntryActive)return;if(!result?.commerce){ending.classList.remove('is-shop-preparing');return;}try{await purchasePublicOwnCopy(result.commerce);}finally{ending.classList.remove('is-shop-preparing');}}).catch(error=>{ending.classList.remove('is-shop-preparing');if(ownCopyStatus)ownCopyStatus.textContent=String(error?.message||error);});
   }
+  function showRereadOffer() {
+    showShopEntry({confirmPurchase:false, heading:'読み返すなら、MY COPY'});
+    ending.classList.add('is-reread-offer');
+  }
+
   function returnToCover() {
     clearDeliveryWarm();
     sceneReachReady=false;void sceneReachTracker?.flush();
@@ -1755,7 +1760,7 @@
   async function ensurePlayer(startAt = 0) {
     if(rereadPreview){
       const count=rereadSceneCount();
-      if(count===0){showShopEntry({confirmPurchase:false,heading:'読み返すなら、MY COPY'});return;}
+      if(count===0){showRereadOffer();return;}
       startAt=0;
     }
     clearDeliveryWarm();
@@ -1888,7 +1893,7 @@
   });
 
   rereadCopyButton.addEventListener('click',()=>{
-    if(rereadPreview)showShopEntry({confirmPurchase:false,heading:'読み返すなら、MY COPY'});
+    if(rereadPreview)showRereadOffer();
   });
 
   continueButton.addEventListener('click', () => {

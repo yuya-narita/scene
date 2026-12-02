@@ -45,7 +45,32 @@
 .public-intro[data-first-read] .public-intro-actions{flex-wrap:wrap!important}
 #publicStart[hidden],#publicRereadCopy[hidden],#publicFirstReadNote[hidden]{display:none!important}
 #publicFirstReadNote{flex-basis:100%;color:#222;background:rgba(255,255,255,.9);border-radius:8px;padding:4px 8px}
-.public-intro[data-reread-preview][data-start-trigger="tap"] #publicStart{font-size:16px!important}
+.public-intro[data-reread-preview] #publicRereadCopy,
+.public-intro[data-reread-preview] #publicStart {
+  white-space: nowrap;
+  box-sizing: border-box;
+  font-size: clamp(13px, 4vw, 16px) !important;
+  padding-inline: 10px !important;
+}
+.public-intro[data-reread-preview]:not([data-start-trigger="center"]) .public-intro-actions {
+  width: min(370px, calc(100% - 32px)) !important;
+}
+.public-intro[data-reread-preview]:not([data-start-trigger="center"]) #publicStart,
+.public-intro[data-reread-preview]:not([data-start-trigger="center"]) #publicRereadCopy {
+  width: calc((100% - 10px) / 2) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+.public-ending.is-visible.is-reread-offer {
+  animation: public-reread-offer-in 420ms ease-out both;
+}
+@keyframes public-reread-offer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .public-ending.is-visible.is-reread-offer { animation: none; }
+}
 .public-intro[data-reread-preview][data-start-trigger="tap"] #publicStart::after{content:none}
 </style></head>
 <body>
@@ -174,7 +199,7 @@
   <script src="./shared/scene-reach.js?v=1.32"></script>
   <script src="./shared/reading-return.js?v=1.37"></script>
   <link rel="stylesheet" href="./shared/scene-letter.css?v=1.40"><script src="./shared/scene-letter.js?v=1.40"></script>
-  <script src="./public-player.js?v=20261126-video326-firstread2"></script>
+  <script src="./public-player.js?v=20261126-video326-firstread3"></script>
   <script src="./ahako-dialog.js?v=70.3"></script>
 </body>
 </html>
