@@ -40,6 +40,7 @@
   let sceneReachTracker=null,sceneReachReady=false;
   let ownCopyReady=Promise.resolve(null);
   let rereadPreview=false;
+  let firstReadAmount=null;
   let shellBound = false;
   let muted = false;
   const reportButton=document.getElementById('publicReportButton');
@@ -345,7 +346,7 @@
 
   function firstReadEnabled(doc=documentData) {
     return !isOperatorGuide() && Boolean(currentWorkId()) && doc?.sharing?.firstReadFree===true &&
-      doc?.sharing?.ownCopy?.enabled===true && commerceGateMode(doc)==='copy' && !commercePreviewLocked(doc);
+      doc?.sharing?.ownCopy?.enabled===true && ['copy','purchase'].includes(commerceGateMode(doc)) && !commercePreviewLocked(doc);
   }
 
   function firstReadKey() {return 'ahako:first-read:v1:'+currentWorkId();}
@@ -364,7 +365,7 @@
         ownershipRequest,
         new Promise(resolve=>{timer=setTimeout(resolve,4500);})
       ]);
-      return state?.owned===false && state.commerce?.mode==='copy';
+      return state?.owned===false && state.commerce?.mode===commerceGateMode(doc);
     } finally {
       clearTimeout(timer);
     }
@@ -378,7 +379,8 @@
     startButton.textContent=rereadPreview?'冒頭を試し読み':'はじめる';
     rereadCopyButton.hidden=!rereadPreview;
     firstReadNote.hidden=!firstReadEnabled();
-    firstReadNote.textContent=rereadPreview?'読了済みです。全文の再読はMY COPYで。':'初読は無料。再読はMY COPYで。';
+    const price=firstReadAmount===null?'':`（${formatJPY(firstReadAmount)}）`;
+    firstReadNote.textContent=rereadPreview?`読了済みです。全文の再読はMY COPY${price}で。`:`初回は最後まで無料。読み返しはMY COPY${price}で。`;
   }
 
   function safeProgress() {
@@ -697,6 +699,7 @@
     applyCover(doc);
     applyPublicCoverTypography(doc);
     buildEnding(doc);
+    firstReadAmount=null;
     ownCopyReady=syncPublicOwnCopy(doc);
     syncFirstReadCover();
   }
@@ -896,6 +899,10 @@
         throw new Error('販売価格を確認できませんでした。');
       }
       const amount=Number(commerce.amount);
+      if(doc===documentData && firstReadEnabled(doc) && commerce.mode===gate){
+        firstReadAmount=amount;
+        syncFirstReadCover();
+      }
       ownCopyButton.disabled=false;
       ownCopyButton.textContent=commercePreviewLocked(doc)?`${formatJPY(amount)}で続きを読む`:(commerce.mode==='copy'?`${formatJPY(amount)}でMY COPYを発行`:((commerce.mode==='reader_price'||commerce.mode==='support')?'価格を決めてMY COPYを受け取る':`${formatJPY(amount)}で購入して受け取る`));
       ownCopyButton.onclick=()=>purchasePublicOwnCopy(commerce);

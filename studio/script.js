@@ -1034,10 +1034,14 @@ let ahakoYoutubeSession541a = null;
     const bps=commerceAuthorShareBps(amount),author=Math.floor(amount*bps/10000);
     commerceRevenueSummary.innerHTML=`<strong>販売価格 ¥${amount.toLocaleString('ja-JP')} → あなたの売上 ¥${author.toLocaleString('ja-JP')}</strong><span>作者 ${bps/100}% ／ あ箱 ${(10000-bps)/100}%</span>`;
   }
+  function supportsFirstRead(mode){
+    return mode==='copy' || mode==='purchase';
+  }
   function renderCommercePriceUI(){
+    const allowFirstRead=supportsFirstRead(currentCommerceSettings().mode);
     const firstReadField=$('#commerceFirstReadField');
-    if(firstReadField)firstReadField.style.display=commerceModeFree?.checked?'block':'none';
-    if(commerceFirstRead)commerceFirstRead.disabled=!commerceModeFree?.checked;
+    if(firstReadField)firstReadField.style.display=allowFirstRead?'block':'none';
+    if(commerceFirstRead)commerceFirstRead.disabled=!allowFirstRead;
     const paid=Boolean(commerceModePurchase?.checked||commerceModeLocked?.checked);
     const locked=Boolean(commerceModeLocked?.checked);
     const readerPrice=Boolean(commerceSupportEnabled?.checked);
@@ -1071,7 +1075,7 @@ let ahakoYoutubeSession541a = null;
     if(!doc||typeof doc!=='object')return;
     const settings=currentCommerceSettings();
     doc.sharing ||= {};
-    if(settings.mode==='copy' && commerceFirstRead?.checked)doc.sharing.firstReadFree=true;
+    if(supportsFirstRead(settings.mode) && commerceFirstRead?.checked)doc.sharing.firstReadFree=true;
     else delete doc.sharing.firstReadFree;
     doc.commerce ||= {};
     doc.commerce.ownCopyGate={...(doc.commerce.ownCopyGate||{}),schemaVersion:'1',mode:settings.mode,...(settings.mode==='locked'?{lockScene:settings.lockScene}:{})};
@@ -3447,7 +3451,7 @@ let ahakoYoutubeSession541a = null;
         typography:{ fontFamily:selectedFont }
       },
       player:{ navigation:{ allowPrevious:true } },
-      sharing:{ relay:{ schemaVersion:'1', enabled:Boolean(relayEnabled) }, ownCopy:{ schemaVersion:'1', enabled:true }, ...(currentCommerceSettings().mode==='copy'&&commerceFirstRead?.checked?{firstReadFree:true}:{}) },
+      sharing:{ relay:{ schemaVersion:'1', enabled:Boolean(relayEnabled) }, ownCopy:{ schemaVersion:'1', enabled:true }, ...(supportsFirstRead(currentCommerceSettings().mode)&&commerceFirstRead?.checked?{firstReadFree:true}:{}) },
       commerce:{ ownCopyGate:{ schemaVersion:'1', mode:commerceModeLocked?.checked?'locked':(commerceModePurchase?.checked?'purchase':(commerceSupportEnabled?.checked?'reader_price':'copy')), ...(commerceModeLocked?.checked?{lockScene:Math.max(2,Math.floor(Number(commerceLockSceneInput?.value||2)))}:{}) } },
       studio:{ commerceDraft:{ schemaVersion:'1', mode:commerceModeLocked?.checked?'locked':(commerceModePurchase?.checked?'purchase':(commerceSupportEnabled?.checked?'reader_price':'copy')), currency:'JPY', ...((commerceModePurchase?.checked||commerceModeLocked?.checked)?{amount:Math.floor(Number(commerceAmountInput?.value||100))}:{amount:100}), ...(commerceModeLocked?.checked?{lockScene:Math.max(2,Math.floor(Number(commerceLockSceneInput?.value||2)))}:{}) } },
       cover:{
