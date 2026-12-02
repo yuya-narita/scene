@@ -11982,7 +11982,7 @@ async function makeStoreZip(entries,onProgress=null){
       const p=scene.presentation||{}, raw=[scene.text,scene.subText].map(v=>String(v||'').trim()).filter(Boolean).join(' ');
       const chars=Array.from(raw.replace(/\s/g,'')).length;
       const reading=chars?Math.max(1.2,.45+chars/7):1.2;
-      const delay=Math.max(0,Number(p.effectTiming?.delay)||0);
+      const delay=Math.max(0,Math.min(30,Number(p.effectTiming?.delay)||0));
       const entrance=p.effect==='none'?0:Math.max(0,Number(p.effectTiming?.duration)||.8);
       const typing=p.typing?.enabled?chars*(Number(p.typing.speed)||55)/1000:0;
       let ink=0;
@@ -15409,7 +15409,7 @@ function openDesktopEffectDetail(){
     p.effectTiming ||= {};
     timingGrid.append(
       desktopDetailRange(u('演出時間','Effect duration'),{min:.15,max:3,step:.05,value:Number(p.effectTiming.duration)||0.8,unit:u(' 秒',' sec'),format:v=>v.toFixed(2),oninput:v=>{p.effectTiming.duration=v;apply();}}),
-      desktopDetailRange(u('開始遅延','Start delay'),{min:0,max:600,step:.1,value:Number(p.effectTiming.delay)||0,unit:u(' 秒',' sec'),format:v=>v.toFixed(1),oninput:v=>{if(v<=0)delete p.effectTiming.delay;else p.effectTiming.delay=v;apply();}}),
+      desktopDetailRange(u('開始遅延','Start delay'),{min:0,max:30,step:.1,value:Math.max(0,Math.min(30,Number(p.effectTiming.delay)||0)),unit:u(' 秒',' sec'),format:v=>v.toFixed(1),oninput:v=>{if(v<=0)delete p.effectTiming.delay;else p.effectTiming.delay=v;apply();}}),
       desktopDetailRange(u('消えるまで','Time until exit'),{min:0,max:12,step:.1,value:(Number(p.disappear?.after)||0)/1000,unit:u(' 秒',' sec'),format:v=>v.toFixed(1),oninput:v=>{
         const motion=p.disappear?.motion||'stay';
         p.disappear={...(p.disappear||{}),after:Math.round(v*1000),motion};
