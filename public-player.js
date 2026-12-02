@@ -1621,7 +1621,7 @@
   function onEnd() {
     clearDeliveryWarm();
     if(rereadPreview){
-      returnToCover();
+      fadePublicAudio();
       showRereadOffer();
       return;
     }
@@ -1647,10 +1647,16 @@
     // Keep player/audio alive underneath the ending screen.
     // This preserves BGM/Ambient as the work's afterglow unless the Scene itself
     // explicitly issued a stop command.
+    showEndingWithFade();
+  }
+
+  function showEndingWithFade() {
     ending.classList.remove('is-visible');
     ending.hidden = false;
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => ending.classList.add('is-visible'));
+      requestAnimationFrame(() => {
+        if (!ending.hidden) ending.classList.add('is-visible');
+      });
     });
   }
 
@@ -1704,21 +1710,48 @@
   }
 
   let shopEntryActive=false,shopEntryConsumed=false;
-  function leaveShopEntry(){if(!shopEntryActive)return;shopEntryActive=false;ending.classList.remove('is-shop-entry','is-shop-preparing','is-reread-offer');buildEnding(documentData);}
-  function showShopEntry({confirmPurchase=true,heading=null}={}){
-    shopEntryConsumed=true;shopEntryActive=true;intro.hidden=true;host.hidden=true;ending.hidden=false;ending.classList.add('is-visible','is-shop-entry');setReportVisible(false);
-    endingLabel.textContent=heading||String(documentData?.title||'この一冊を、本棚へ');endingLabel.hidden=false;endingLeft.hidden=true;endingRight.hidden=true;
-    const label=endingCoverButton?.querySelector('strong');if(label)label.textContent=confirmPurchase?'まず読んでみる':'表紙に戻る';
-    const next=new URL(location.href);next.searchParams.delete('shop');history.replaceState(null,'',next.toString());
-    if(!confirmPurchase)return;
-    ending.classList.add('is-shop-preparing');
+  function leaveShopEntry() {
+    if (!shopEntryActive) return;
+    shopEntryActive = false;
+    ending.classList.remove('is-shop-entry', 'is-shop-preparing');
+    intro.inert = false;
+    host.inert = false;
+    buildEnding(documentData);
+  }
+
+  function showShopEntry({confirmPurchase=true, heading=null}={}) {
+    if (shopEntryActive) return;
+    shopEntryConsumed = true;
+    shopEntryActive = true;
+    setReportVisible(false);
+    endingLabel.textContent = heading || String(documentData?.title || 'この一冊を、本棚へ');
+    endingLabel.hidden = false;
+    endingLeft.hidden = true;
+    endingRight.hidden = true;
+    const label = endingCoverButton?.querySelector('strong');
+    if (label) label.textContent = confirmPurchase ? 'まず読んでみる' : '表紙に戻る';
+
+    if (!confirmPurchase) {
+      intro.inert = true;
+      host.inert = true;
+      setShelfReturnReading(false);
+      showEndingWithFade();
+      return;
+    }
+
+    intro.hidden = true;
+    host.hidden = true;
+    ending.hidden = false;
+    ending.classList.add('is-visible', 'is-shop-entry', 'is-shop-preparing');
+    const next = new URL(location.href);
+    next.searchParams.delete('shop');
+    history.replaceState(null, '', next.toString());
     // The bookstore purchase click is the explicit intent. Reuse the existing
     // confirmation and payment flow once; never auto-pay or bypass consent.
     ownCopyReady.then(async result=>{if(!shopEntryActive)return;if(!result?.commerce){ending.classList.remove('is-shop-preparing');return;}try{await purchasePublicOwnCopy(result.commerce);}finally{ending.classList.remove('is-shop-preparing');}}).catch(error=>{ending.classList.remove('is-shop-preparing');if(ownCopyStatus)ownCopyStatus.textContent=String(error?.message||error);});
   }
   function showRereadOffer() {
     showShopEntry({confirmPurchase:false, heading:'読み返すなら、MY COPY'});
-    ending.classList.add('is-reread-offer');
   }
 
   function returnToCover() {

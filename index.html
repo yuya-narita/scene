@@ -61,17 +61,6 @@
   min-width: 0 !important;
   max-width: none !important;
 }
-.public-ending.is-visible.is-reread-offer {
-  animation: public-reread-offer-in 420ms ease-out both;
-}
-@keyframes public-reread-offer-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .public-ending.is-visible.is-reread-offer { animation: none; }
-}
-.public-intro[data-reread-preview][data-start-trigger="tap"] #publicStart::after{content:none}
 </style></head>
 <body>
   <a id="publicShelfReturn" class="public-shelf-return" href="../bookshelf/" hidden>← 本棚へ</a>
@@ -199,7 +188,7 @@
   <script src="./shared/scene-reach.js?v=1.32"></script>
   <script src="./shared/reading-return.js?v=1.37"></script>
   <link rel="stylesheet" href="./shared/scene-letter.css?v=1.40"><script src="./shared/scene-letter.js?v=1.40"></script>
-  <script src="./public-player.js?v=20261126-video326-firstread3"></script>
+  <script src="./public-player.js?v=20261126-video326-firstread4"></script>
   <script src="./ahako-dialog.js?v=70.3"></script>
 </body>
 </html>
