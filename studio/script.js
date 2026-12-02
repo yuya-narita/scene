@@ -5581,7 +5581,7 @@ async function makeStoreZip(entries,onProgress=null){
     }finally{sceneExportBusy=false;}
   }
 
-  async function importScenePackage(file,{fileHandle=null,recentId=""}={}){
+  async function importScenePackage(file,{fileHandle=null,recentId="",preserveDrafts=false}={}){
     try{
       const entries=await readZipEntries(file);
       const sceneBytes=entries.get('scene.json') || [...entries.entries()].find(([name])=>/\.scene\.json$/i.test(name))?.[1];
@@ -5650,7 +5650,7 @@ async function makeStoreZip(entries,onProgress=null){
       workingDocument=doc;
       ensureMasterIdentity(workingDocument);
       latestPublishedId='';latestPublishedUrl='';latestPublishedFingerprint='';latestPublishedAt=0;
-      await clearWorkingDraftCache();
+      if(!preserveDrafts)await clearWorkingDraftCache();
       currentDraftId=createDraftId();localStorage.setItem(DRAFT_LAST_KEY,currentDraftId);
       restoreStudioStateFromPackage(studioState,doc);
       easySourceDirty=false;
@@ -21613,6 +21613,39 @@ function openDesktopTextDetail(){
     const publicationIdOf=item=>String(item?.publicationId||item?.publicId||'').trim();
     const publicUrlOf=item=>{const id=publicationIdOf(item);return id?`${SCENE_STUDIO_API_BASE}/work/${encodeURIComponent(id)}`:'';};
     const dateText=item=>{const raw=item?.updatedAt||item?.publishedAt||item?.createdAt;if(!raw)return'';const d=new Date(raw);return Number.isNaN(d.getTime())?'':d.toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});};
+    async function editPublished(item){
+      const workId=String(item?.workId||'').trim();
+      if(!workId)return appAlert('編集用の作品IDを確認できませんでした。');
+      const dialog=document.querySelector('#publishedManagerDialog');
+      const identity=workingDocument?.studio?.identity;
+      if(identity?.workId===workId && identity.ownerKey){dialog?.close();return true;}
+      const drafts=await listDraftRecords();
+      const draft=drafts.find(row=>{
+        const local=row.document?.studio?.identity;
+        return local?.workId===workId && local.ownerKey;
+      });
+      if(draft){
+        dialog?.close();
+        await restoreDraftRecord(draft);
+        return workingDocument?.studio?.identity?.workId===workId;
+      }
+      const db=await openBookshelfDb();
+      let master;
+      try{
+        const store=db.transaction(BOOKSHELF_WORKS_STORE,'readonly').objectStore(BOOKSHELF_WORKS_STORE);
+        master=await bookshelfRequest(store.get(workId));
+      }finally{db.close();}
+      const content=master?.sceneBytes || master?.blob;
+      if(!content){
+        dialog?.close();
+        await appAlert('このブラウザーに編集用データがありません。保存したMaster .sceneをStudioで開いてください。');
+        return;
+      }
+      dialog?.close();
+      const file=new File([content],master.fileName||'master.scene',{type:'application/octet-stream'});
+      await importScenePackage(file,{preserveDrafts:true});
+      return workingDocument?.studio?.identity?.workId===workId;
+    }
     function syncTabs(){
       const all=items.length,pub=items.filter(x=>stateOf(x)==='public').length,stopped=all-pub;
       const set=(id,n)=>{const el=document.querySelector(id);if(el)el.textContent=String(n)};set('#publishedAllCount',all);set('#publishedPublicCount',pub);set('#publishedStoppedCount',stopped);
@@ -21623,8 +21656,22 @@ function openDesktopTextDetail(){
     function render(){
       syncTabs();const box=document.querySelector('#publishedManagerList');if(!box)return;const rows=items.filter(x=>filter==='all'||stateOf(x)===filter);
       if(!rows.length){box.innerHTML=`<small style="display:block;padding:18px 2px;opacity:.6">${filter==='public'?'公開中の作品はありません。':filter==='stopped'?'停止中の作品はありません。':'公開作品はありません。'}</small>`;return}
-      box.innerHTML=rows.map((x,i)=>{const state=stateOf(x),url=publicUrlOf(x),series=x.seriesTitle||x.series||'',episode=[x.episode||x.episodeLabel||'',x.episodeTitle||''].filter(Boolean).join('　'),cover=String(x.coverUrl||'');return `<article class="published-manager-item" data-published-index="${i}">${cover?`<img class="published-manager-cover" src="${esc(cover)}" alt="">`:'<div class="published-manager-cover published-manager-cover-empty">あ</div>'}<div class="published-manager-info">${series?`<div class="published-manager-series">${esc(series)}</div>`:''}<strong class="published-manager-title">${esc(x.title||'無題')}</strong>${episode?`<div class="published-manager-episode">${esc(episode)}</div>`:''}<div class="published-manager-date">${esc(dateText(x))}</div></div><div class="published-manager-side"><span class="published-manager-state">${state==='public'?'公開中':'停止中'}</span><div class="published-manager-actions">${state==='public'&&url?`<a class="is-primary" href="${esc(url)}" target="_blank" rel="noopener">開く</a><button type="button" data-pub-copy>共有</button>`:''}<button type="button" data-pub-state>${state==='public'?'停止':'再開'}</button><button type="button" class="is-danger" data-pub-delete>削除</button></div></div></article>`}).join('');
-      [...box.querySelectorAll('.published-manager-item')].forEach((row,pos)=>{const visible=rows[pos],url=publicUrlOf(visible);row.querySelector('[data-pub-copy]')?.addEventListener('click',e=>copy(url,e.currentTarget));row.querySelector('[data-pub-state]')?.addEventListener('click',async e=>{const button=e.currentTarget;const makePublic=stateOf(visible)==='stopped',id=publicationIdOf(visible);if(!id)return appAlert('公開作品IDを確認できませんでした。');if(!await appConfirm(`「${visible.title||'無題'}」の公開を${makePublic?'再開':'停止'}しますか？`,{danger:!makePublic,confirmLabel:makePublic?'再開する':'停止する'}))return;button.disabled=true;try{const r=await fetch(`${SCENE_STUDIO_API_BASE}/work/${encodeURIComponent(id)}/${makePublic?'republish':'unpublish'}`,{method:'POST',headers:authorAuthHeaders()});const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok)throw new Error(j?.error||'公開状態を変更できませんでした。');await load()}catch(err){await appAlert(String(err?.message||err));button.disabled=false}});row.querySelector('[data-pub-delete]')?.addEventListener('click',async e=>{const button=e.currentTarget;const id=publicationIdOf(visible);if(!id)return appAlert('公開作品IDを確認できませんでした。');if(!await appConfirm(`「${visible.title||'無題'}」をサーバーから完全に削除しますか？\n\nこの操作は元に戻せません。`,{danger:true,confirmLabel:'削除する'}))return;button.disabled=true;try{const r=await fetch(`${SCENE_STUDIO_API_BASE}/work/${encodeURIComponent(id)}`,{method:'DELETE',headers:authorAuthHeaders()});const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok)throw new Error(j?.error||'削除できませんでした。');await load()}catch(err){await appAlert(String(err?.message||err));button.disabled=false}})});
+      box.innerHTML=rows.map((x,i)=>{const state=stateOf(x),url=publicUrlOf(x),series=x.seriesTitle||x.series||'',episode=[x.episode||x.episodeLabel||'',x.episodeTitle||''].filter(Boolean).join('　'),cover=String(x.coverUrl||'');return `<article class="published-manager-item" data-published-index="${i}">${cover?`<img class="published-manager-cover" src="${esc(cover)}" alt="">`:'<div class="published-manager-cover published-manager-cover-empty">あ</div>'}<div class="published-manager-info">${series?`<div class="published-manager-series">${esc(series)}</div>`:''}<strong class="published-manager-title">${esc(x.title||'無題')}</strong>${episode?`<div class="published-manager-episode">${esc(episode)}</div>`:''}<div class="published-manager-date">${esc(dateText(x))}</div></div><div class="published-manager-side"><span class="published-manager-state">${state==='public'?'公開中':'停止中'}</span><div class="published-manager-actions">${state==='public'&&url?`<a class="is-primary" href="${esc(url)}" target="_blank" rel="noopener">開く</a><button type="button" data-pub-copy>共有</button>`:''}<button type="button" data-pub-edit>Studioで編集</button><button type="button" data-pub-export>Masterを書き出す</button><button type="button" data-pub-state>${state==='public'?'停止':'再開'}</button><button type="button" class="is-danger" data-pub-delete>削除</button></div></div></article>`}).join('');
+      [...box.querySelectorAll('.published-manager-item')].forEach((row,pos)=>{const visible=rows[pos],url=publicUrlOf(visible);
+        const editButton=row.querySelector('[data-pub-edit]');
+        const exportButton=row.querySelector('[data-pub-export]');
+        async function openLocalMaster(exportAfterOpen){
+          editButton.disabled=exportButton.disabled=true;
+          try{
+            if(await editPublished(visible) && exportAfterOpen)openScenePackageExportDialog();
+          }catch(error){
+            console.error('Published Master open failed',error);
+            await appAlert('端末内の編集用データを開けませんでした。');
+          }finally{editButton.disabled=exportButton.disabled=false;}
+        }
+        editButton.addEventListener('click',()=>openLocalMaster(false));
+        exportButton.addEventListener('click',()=>openLocalMaster(true));
+        row.querySelector('[data-pub-copy]')?.addEventListener('click',e=>copy(url,e.currentTarget));row.querySelector('[data-pub-state]')?.addEventListener('click',async e=>{const button=e.currentTarget;const makePublic=stateOf(visible)==='stopped',id=publicationIdOf(visible);if(!id)return appAlert('公開作品IDを確認できませんでした。');if(!await appConfirm(`「${visible.title||'無題'}」の公開を${makePublic?'再開':'停止'}しますか？`,{danger:!makePublic,confirmLabel:makePublic?'再開する':'停止する'}))return;button.disabled=true;try{const r=await fetch(`${SCENE_STUDIO_API_BASE}/work/${encodeURIComponent(id)}/${makePublic?'republish':'unpublish'}`,{method:'POST',headers:authorAuthHeaders()});const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok)throw new Error(j?.error||'公開状態を変更できませんでした。');await load()}catch(err){await appAlert(String(err?.message||err));button.disabled=false}});row.querySelector('[data-pub-delete]')?.addEventListener('click',async e=>{const button=e.currentTarget;const id=publicationIdOf(visible);if(!id)return appAlert('公開作品IDを確認できませんでした。');if(!await appConfirm(`「${visible.title||'無題'}」をサーバーから完全に削除しますか？\n\nこの操作は元に戻せません。`,{danger:true,confirmLabel:'削除する'}))return;button.disabled=true;try{const r=await fetch(`${SCENE_STUDIO_API_BASE}/work/${encodeURIComponent(id)}`,{method:'DELETE',headers:authorAuthHeaders()});const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok)throw new Error(j?.error||'削除できませんでした。');await load()}catch(err){await appAlert(String(err?.message||err));button.disabled=false}})});
     }
     async function load(){const box=document.querySelector('#publishedManagerList');if(box)box.innerHTML='<small style="display:block;padding:18px 2px;opacity:.6">公開作品を確認しています…</small>';try{const r=await fetch(`${SCENE_STUDIO_API_BASE}/author/works`,{headers:authorAuthHeaders(),cache:'no-store'});const j=await r.json().catch(()=>null);if(!r.ok||!j?.ok)throw new Error(j?.error||(r.status===401?'作者ログインが必要です。':'公開作品を読み込めませんでした。'));items=Array.isArray(j.works)?j.works:[];render()}catch(err){items=[];syncTabs();if(box)box.innerHTML=`<small style="display:block;padding:18px 2px;color:#9a3333">${esc(err?.message||err)}</small>`}}
     function open(){document.querySelector('#easyMenuPanel')?.setAttribute('hidden','');document.querySelector('#easyMenuBackdrop')?.setAttribute('hidden','');const d=document.querySelector('#publishedManagerDialog');d?.showModal();load()}
