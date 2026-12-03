@@ -647,6 +647,7 @@
 
   let syncCoverInk, syncEndingInk;
   function applyDocumentMeta(doc) {
+    ScenePlayerCore.prepareCoverSE(doc.scenes?.[0]);
     syncCoverInk ||= window.AhakoDraw?.bindShellDrawing(intro,()=>documentData?.cover?.draw,'cover');
     syncEndingInk ||= window.AhakoDraw?.bindShellDrawing(ending,()=>documentData?.ending?.draw,'ending');
     syncCoverInk?.();syncEndingInk?.();

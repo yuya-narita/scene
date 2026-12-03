@@ -789,6 +789,27 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       return value;
     }
 
+    static prepareCoverSE(scene) {
+      if (!this.prototype._isIOSWebKit()) return;
+      const cue = scene?.audio?.find(c => c.channel === 'oneshot' && c.src && ['play', 'start'].includes(c.action));
+      const src = this.prototype._resolveCoreAudioSrc(cue?.src);
+      if (this._coverSE?.src === src) return;
+      if (this._coverSE) {
+        const old = this._coverSE.audio;
+        this._coverSE = null;
+        old.removeAttribute('src');
+        old.load();
+      }
+      if (!src) return;
+      const audio = new Audio();
+      audio.muted = true;
+      audio.playsInline = true;
+      audio.preload = 'auto';
+      audio.src = src;
+      audio.load();
+      this._coverSE = { src, audio };
+    }
+
     _collectIOSMediaBankSpecs() {
       const specs = new Map();
       if (!this.document) return specs;
@@ -933,7 +954,10 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       this._disposeIOSMediaBank();
       const specs = this._collectIOSMediaBankSpecs();
       specs.forEach((spec) => {
-        const audio = this._createAudioElement(`ios-bank-${spec.channel}-${this._iosAudioBank.size + 1}`);
+        const warm = spec.channel === 'oneshot' && ScenePlayerCore._coverSE?.src === spec.src
+          ? ScenePlayerCore._coverSE.audio : null;
+        if (warm) ScenePlayerCore._coverSE = null;
+        const audio = this._createAudioElement(`ios-bank-${spec.channel}-${this._iosAudioBank.size + 1}`, warm);
         // Never route this bank through createMediaElementSource on iOS. The
         // native media path is the only path that device tracing proved audible.
         audio.__spNativeOnly = true;
@@ -944,7 +968,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         // changes after this point, avoiding the old WebKit src-swap silence bug.
         if ((spec.channel === 'bgm' || spec.channel === 'ambient') && this._isCorsWebAudioAsset(spec.src)) {
           try { audio.crossOrigin = 'anonymous'; } catch (_) {}
-        } else {
+        } else if (!warm) {
           try { audio.crossOrigin = null; } catch (_) {}
         }
         try { audio.preload = 'auto'; audio.playsInline = true; audio.loop = false; } catch (_) {}
@@ -952,8 +976,10 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         // volume=0. WebKit can fail to recover that element later. Silence with
         // muted=true; GainNode (when available) remains responsible for fades.
         try { audio.muted = true; audio.volume = 1; } catch (_) {}
-        audio.src = spec.src;
-        try { audio.load(); } catch (_) {}
+        if (!warm || audio.error) {
+          audio.src = spec.src;
+          try { audio.load(); } catch (_) {}
+        }
         this._iosAudioBank.set(spec.key, {
           ...spec,
           audio,
@@ -986,7 +1012,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           audio.muted = true;
           audio.volume = 1;
           audio.preload = 'auto';
-          if (audio.readyState === 0) audio.load();
+          if (audio.readyState === 0 && audio.networkState !== 2) audio.load();
         } catch (_) {}
         entry.primed = false;
         this._audioDiagLog('PRELOAD:READY', entry, {readyState:audio.readyState, duration:Number(audio.duration)});
@@ -1460,8 +1486,8 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       }
     }
 
-    _createAudioElement(channel) {
-      const audio = new Audio();
+    _createAudioElement(channel, prepared = null) {
+      const audio = prepared || new Audio();
       audio.preload = 'auto';
       audio.dataset.scenePlayerChannel = channel;
       audio.playsInline = true;
