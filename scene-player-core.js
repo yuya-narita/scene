@@ -149,6 +149,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       this.audioGainNodes = new Map();
       this.audioSourceNodes = new Map();
       this.audioTimers = [];
+      this._finishedBgmCues = new WeakSet();
       this.audioFadeFrames = new Map();
       this.audioState = { bgm: null, ambient: null };
       this.audioEls = {
@@ -1279,6 +1280,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       entry.active = true;
       entry.targetVolume = target;
       this._iosPersistentEntry[channel] = entry;
+      if (channel === 'bgm') audio.onended = () => this._markBgmEnd(channel, command);
       this._activateIOSBankEntry(entry, {
         startAt,
         target,
@@ -1299,7 +1301,10 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       else if (command.loop === false) {
         const schedule = () => {
           const remain = Math.max(0, (audio.duration - Math.max(0, audio.currentTime || startAt)) * 1000 - 20);
-          if (remain > 0) entry.timer = setTimeout(() => this._stopPersistentChannel(channel, command.fadeOut || 0), remain);
+          if (remain > 0) entry.timer = setTimeout(() => {
+            this._markBgmEnd(channel, command);
+            this._stopPersistentChannel(channel, command.fadeOut || 0);
+          }, remain);
         };
         if (Number.isFinite(audio.duration) && audio.duration > 0) schedule();
         else audio.addEventListener('loadedmetadata', schedule, { once:true });
@@ -1399,6 +1404,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     _stopBufferedPersistent(channel, fadeOut = 0) {
       const rec = this._bufferPersistent?.[channel];
       if (!rec) return false;
+      rec.stopping = true;
       const stop = () => {
         try { rec.source.stop(); } catch (_) {}
         try { rec.source.disconnect(); rec.gain.disconnect(); } catch (_) {}
@@ -1432,7 +1438,11 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         if (fadeIn > 0) this._fadeBufferGain(gain, target, fadeIn);
         const rec = { source, gain, src: command.src, volume: target, command };
         this._bufferPersistent[channel] = rec;
-        source.onended = () => { if (this._bufferPersistent[channel] === rec) this._bufferPersistent[channel] = null; };
+        source.onended = () => {
+          if (this._bufferPersistent[channel] !== rec) return;
+          if (!rec.stopping) this._markBgmEnd(channel, command);
+          this._bufferPersistent[channel] = null;
+        };
         const stopAfter = Math.max(0, asNumber(command.stopAfter, 0));
         if (stopAfter > 0) this._audioTimeout(() => this._stopBufferedPersistent(channel, command.fadeOut || 0), stopAfter);
         if (command.stopAt != null) {
@@ -1952,7 +1962,15 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       else finish();
     }
 
+    _markBgmEnd(channel, command) {
+      const cue = command.sourceCommand || command;
+      if (channel === 'bgm' && cue.loop === false && cue.replayAfterEndInPast === false) {
+        this._finishedBgmCues.add(cue);
+      }
+    }
+
     _startPersistentChannel(channel, command, reconstruct = false, forceSeek = false) {
+      if (!reconstruct && channel === 'bgm') this._finishedBgmCues.delete(command);
       if (this._iosStableMediaBank && this._startIOSBankPersistent(channel, command, reconstruct, forceSeek)) return;
       if (this._startBufferedPersistent(channel, command, reconstruct, forceSeek)) return;
       let audio = this.audioEls[channel];
@@ -1990,6 +2008,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         audio.src = command.src;
         try { audio.load(); } catch (_) {}
       }
+      if (channel === 'bgm') audio.onended = () => this._markBgmEnd(channel, command);
       audio.loop = command.loop !== false;
       if (shouldSeek) {
         try { audio.currentTime = startAt; } catch (_) {
@@ -2201,6 +2220,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           const ch = cmd.channel;
           if (cmd.action === 'start' || cmd.action === 'play') {
             result[ch] = {
+              sourceCommand: cmd,
               src: cmd.src,
               volume: clamp(asNumber(cmd.volume, 1), 0, 1),
               loop: cmd.loop !== false,
@@ -2225,7 +2245,10 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       // BGM: 続いていた時間
       // When landing in History, keep time if the same BGM is valid there.
       const bgm = desired.bgm;
-      if (!bgm) this._stopPersistentChannel('bgm', 0);
+      const cue = bgm?.sourceCommand;
+      const finishedInPast = this._audioRenderMode === 'history' && cue?.loop === false &&
+        cue.replayAfterEndInPast === false && this._finishedBgmCues.has(cue);
+      if (!bgm || finishedInPast) this._stopPersistentChannel('bgm', 0);
       else this._startPersistentChannel('bgm', bgm, true, false);
 
       // Ambient: その時そこにあった音
@@ -3371,6 +3394,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       // Without this reset a synthetic click suppressed at the end of the first
       // read could consume the first input of the second read and leave the
       // restarted Player apparently frozen while Scene 1 SE still played.
+      this._finishedBgmCues = new WeakSet();
       this.suppressNextClick = false;
       this.ended = false;
       this._endingAudioStarted = false;

@@ -8668,7 +8668,7 @@ async function makeStoreZip(entries,onProgress=null){
       const asset=assetFrom(`scene${prefix}Input`); const existing=managedAudio(scene,channel);
       const src=asset.src || (existing?.action==='start'?existing.src:'');
       if(!src){ setManagedAudio(scene,channel,null); return; }
-      setManagedAudio(scene,channel,{channel,action:'start',src,volume:pct($(`#scene${prefix}Volume`).value,50),fadeIn:ms($(`#scene${prefix}FadeIn`).value),fadeOut:ms($(`#scene${prefix}FadeOut`).value),loop:$(`#scene${prefix}Loop`).checked,restart:true,_editorFileName:asset.name||existing?._editorFileName||''});
+      setManagedAudio(scene,channel,{channel,action:'start',src,volume:pct($(`#scene${prefix}Volume`).value,50),fadeIn:ms($(`#scene${prefix}FadeIn`).value),fadeOut:ms($(`#scene${prefix}FadeOut`).value),loop:$(`#scene${prefix}Loop`).checked,...(channel==='bgm' && !$('#sceneBgmPastReplay').checked ? {replayAfterEndInPast:false} : {}),restart:true,_editorFileName:asset.name||existing?._editorFileName||''});
     } else if(action==='volume'){
       setManagedAudio(scene,channel,{channel,action:'volume',volume:pct($(`#scene${prefix}VolumeChange`).value,30),fade:ms($(`#scene${prefix}VolumeFade`).value)});
     } else if(action==='stop'){
@@ -8688,6 +8688,7 @@ async function makeStoreZip(entries,onProgress=null){
     setAssetField(`scene${prefix}Input`,cmd?.src||'',cmd?._editorFileName||'');
     loadExternalUrlField(`scene${prefix}Input`,`scene${prefix}UrlInput`);
     $(`#scene${prefix}Loop`).checked=cmd?.loop!==false;
+    if(channel==='bgm') $('#sceneBgmPastReplay').checked=cmd?.replayAfterEndInPast!==false;
     $(`#scene${prefix}Volume`).value=Math.round((cmd?.action==='start'?cmd.volume:defaults.volume)*100);
     $(`#scene${prefix}FadeIn`).value=cmd?.fadeIn ?? defaults.fadeIn; $(`#scene${prefix}FadeOut`).value=cmd?.fadeOut ?? defaults.fadeOut;
     $(`#scene${prefix}VolumeChange`).value=Math.round((cmd?.action==='volume'?cmd.volume:defaults.changeVolume)*100); $(`#scene${prefix}VolumeFade`).value=cmd?.fade ?? defaults.volumeFade;
@@ -12256,7 +12257,7 @@ async function makeStoreZip(entries,onProgress=null){
     syncAdvancedFieldsToScene();openOgpCardDialog({mode:'scene',scene,range:{start,end},initialUrl:selectedUrl});
   });
 
-  ['sceneBackgroundMode','sceneBackgroundTransition','sceneBackgroundExit','sceneBackgroundFit','sceneBackgroundMotion','sceneBackgroundDim','sceneBgmAction','sceneBgmLoop','sceneBgmVolume','sceneBgmFadeIn','sceneBgmFadeOut','sceneBgmVolumeChange','sceneBgmVolumeFade','sceneBgmStopFade','sceneAmbientAction','sceneAmbientLoop','sceneAmbientVolume','sceneAmbientFadeIn','sceneAmbientFadeOut','sceneAmbientVolumeChange','sceneAmbientVolumeFade','sceneAmbientStopFade','sceneSeEnabled','sceneSeVolume','sceneSeFadeIn'].forEach(id=>{
+  ['sceneBackgroundMode','sceneBackgroundTransition','sceneBackgroundExit','sceneBackgroundFit','sceneBackgroundMotion','sceneBackgroundDim','sceneBgmAction','sceneBgmLoop','sceneBgmPastReplay','sceneBgmVolume','sceneBgmFadeIn','sceneBgmFadeOut','sceneBgmVolumeChange','sceneBgmVolumeFade','sceneBgmStopFade','sceneAmbientAction','sceneAmbientLoop','sceneAmbientVolume','sceneAmbientFadeIn','sceneAmbientFadeOut','sceneAmbientVolumeChange','sceneAmbientVolumeFade','sceneAmbientStopFade','sceneSeEnabled','sceneSeVolume','sceneSeFadeIn'].forEach(id=>{
     const el=$('#'+id); if(!el)return; const evt=el.type==='range'?'input':'change'; el.addEventListener(evt,()=>{updateAdvancedConditionalUI();syncAdvancedFieldsToScene();renderSceneList();});
   });
   function bindAssetInput(inputId,labelId,onPick){
@@ -15640,6 +15641,7 @@ function openDesktopAudioDetail(){
           fadeIn:Number(cmd.fadeIn)||0,
           fadeOut:Number(cmd.fadeOut)||0,
           fade:Number(cmd.fade)||0,
+          replayAfterEndInPast:cmd.replayAfterEndInPast!==false,
           loop:cmd.action==='start' ? cmd.loop!==false : inherited?.loop!==false,
           delay:Number(cmd.delay)||0,
           repeat:Number(cmd.repeat ?? cmd.count)||1,
@@ -15739,6 +15741,7 @@ function openDesktopAudioDetail(){
           fadeIn:Math.max(0,Number(track.fadeIn)||0),
           fadeOut:Math.max(0,Number(track.fadeOut)||0),
           loop:track.loop!==false,
+          ...(channel==='bgm' && track.replayAfterEndInPast===false ? {replayAfterEndInPast:false} : {}),
           restart:true,
           _editorFileName:track._editorFileName||''
         });
@@ -16067,6 +16070,11 @@ function openDesktopAudioDetail(){
             }catch(_){}
           })
         );
+        if(kind==='bgm' && track.action==='start'){
+          levelGrid.append(desktopDetailSelect(u('PASTで終了済みBGMを再生','Replay finished BGM in PAST'),[['on','ON'],['off','OFF']],track.replayAfterEndInPast===false?'off':'on',v=>{
+            track.replayAfterEndInPast=v==='on'; commitAll(); scheduleDraftSave(40);
+          }));
+        }
       }else if(kind==='se'){
         levelGrid.append(
           desktopDetailRange(u('再生遅延','Playback delay'),{
