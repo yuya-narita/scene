@@ -380,7 +380,7 @@
     rereadCopyButton.hidden = !rereadPreview;
     firstReadNote.hidden=!firstReadEnabled();
     const price=firstReadAmount===null?'':`（${formatJPY(firstReadAmount)}）`;
-    firstReadNote.textContent=rereadPreview?`読了済みです。全文を読み返すには購入が必要です${price}。`:`初回は最後まで無料。読み返しはMY COPY${price}で。`;
+    firstReadNote.textContent=rereadPreview?`全文を読み返すには購入が必要です${price}`:`初回は最後まで無料。全文の再読は購入で${price}`;
   }
 
   function safeProgress() {
