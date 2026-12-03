@@ -16,7 +16,6 @@
   const introCoverDim = document.getElementById('publicIntroCoverDim');
   const startButton = document.getElementById('publicStart');
   const continueButton = document.getElementById('publicContinue');
-  const rereadCopyButton = document.getElementById('publicRereadCopy');
   const firstReadNote = document.getElementById('publicFirstReadNote');
   const shelfReturnLink = document.getElementById('publicShelfReturn');
 
@@ -375,12 +374,12 @@
     intro.toggleAttribute('data-first-read',firstReadEnabled());
     intro.toggleAttribute('data-reread-preview',rereadPreview);
     continueButton.hidden=rereadPreview || safeProgress()<=0;
-    startButton.hidden=rereadPreview && rereadSceneCount()===0;
-    startButton.textContent=rereadPreview?'冒頭を試し読み':'はじめる';
-    rereadCopyButton.hidden=!rereadPreview;
+    startButton.textContent = rereadPreview
+      ? (rereadSceneCount() > 0 ? '冒頭を試し読み' : '本棚に入れる')
+      : 'はじめる';
     firstReadNote.hidden=!firstReadEnabled();
     const price=firstReadAmount===null?'':`（${formatJPY(firstReadAmount)}）`;
-    firstReadNote.textContent=rereadPreview?`読了済みです。全文の再読はMY COPY${price}で。`:`初回は最後まで無料。読み返しはMY COPY${price}で。`;
+    firstReadNote.textContent=rereadPreview?`読了済みです。全文を読み返すには購入が必要です${price}。`:`初回は最後まで無料。読み返しはMY COPY${price}で。`;
   }
 
   function safeProgress() {
@@ -905,6 +904,7 @@
       }
       ownCopyButton.disabled=false;
       ownCopyButton.textContent=commercePreviewLocked(doc)?`${formatJPY(amount)}で続きを読む`:(commerce.mode==='copy'?`${formatJPY(amount)}でMY COPYを発行`:((commerce.mode==='reader_price'||commerce.mode==='support')?'価格を決めてMY COPYを受け取る':`${formatJPY(amount)}で購入して受け取る`));
+      if (rereadPreview && commerce.mode === gate) ownCopyButton.textContent = `${formatJPY(amount)}で購入する`;
       ownCopyButton.onclick=()=>purchasePublicOwnCopy(commerce);
       if(ownCopyStatus)ownCopyStatus.textContent=commercePreviewLocked(doc)?'購入すると、この続きから再開します。MY COPYも本棚に届きます。':'決済後、この作品を自分の本棚に受け取れます。';
       return {commerce,owned:ownership?.owned};
@@ -1751,7 +1751,10 @@
     ownCopyReady.then(async result=>{if(!shopEntryActive)return;if(!result?.commerce){ending.classList.remove('is-shop-preparing');return;}try{await purchasePublicOwnCopy(result.commerce);}finally{ending.classList.remove('is-shop-preparing');}}).catch(error=>{ending.classList.remove('is-shop-preparing');if(ownCopyStatus)ownCopyStatus.textContent=String(error?.message||error);});
   }
   function showRereadOffer() {
-    showShopEntry({confirmPurchase:false, heading:'読み返すなら、MY COPY'});
+    if (firstReadAmount !== null && ownCopyButton && !ownCopyButton.disabled && !ending.classList.contains('is-purchased')) {
+      ownCopyButton.textContent = `${formatJPY(firstReadAmount)}で購入する`;
+    }
+    showShopEntry({confirmPurchase:false, heading:'この本を本棚に'});
   }
 
   function returnToCover() {
@@ -1923,10 +1926,6 @@
   startButton.addEventListener('click', () => {
     if(!rereadPreview){try{localStorage.removeItem(storageKey());}catch(_){}}
     ensurePlayer(0);
-  });
-
-  rereadCopyButton.addEventListener('click',()=>{
-    if(rereadPreview)showRereadOffer();
   });
 
   continueButton.addEventListener('click', () => {
