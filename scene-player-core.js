@@ -1642,7 +1642,14 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       return false;
     }
 
+    releaseOpeningSECues() {
+      const cues = this._openingSECues;
+      this._openingSECues = null;
+      if (cues && !this.destroyed) cues.forEach(schedule => schedule());
+    }
+
     _clearAudioTimers() {
+      if (this._openingSECues) this._openingSECues.length = 0;
       this.audioTimers.forEach((timer) => clearTimeout(timer));
       this.audioTimers.length = 0;
       this.audioFadeFrames.forEach((frame) => cancelAnimationFrame(frame));
@@ -2141,8 +2148,11 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
             if (remaining <= 0) return;
             this._playOneShot(command, remaining > 1 ? () => playSeries(remaining - 1) : null);
           };
-          if (delay > 0) this._audioTimeout(() => playSeries(repeat), delay);
-          else playSeries(repeat);
+          if (delay > 0) {
+            const schedule = () => this._audioTimeout(() => playSeries(repeat), delay);
+            if (this._openingSECues) this._openingSECues.push(schedule);
+            else schedule();
+          } else playSeries(repeat);
         }
         return;
       }
@@ -3400,7 +3410,8 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
     // External shells (Public Player / future Local Player) can own their own
     // cover UI while still starting Core from the same trusted user gesture.
-    begin() {
+    begin({ deferDelayedSE = false } = {}) {
+      this._openingSECues = deferDelayedSE ? [] : null;
       return this._beginFromCover();
     }
 
@@ -6939,7 +6950,10 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const fxDuration = Math.max(.08, Math.min(6, asNumber(fxTiming.duration, 0)));
       const fxDelay = this._effectDelayMs(scene) / 1000;
       if (fxDuration > 0) article.style.setProperty('--sp-effect-duration', `${fxDuration}s`);
-      if (fxDelay > 0) article.style.setProperty('--sp-effect-delay', `${fxDelay}s`);
+      if (fxDelay > 0) {
+        article.style.setProperty('--sp-effect-delay', `${fxDelay}s`);
+        if (active) article.dataset.textEntrancePending = 'true';
+      }
       if (requestedEffect === 'auto') article.dataset.autoTransition = 'true';
       if (presentation.view && /^[a-zA-Z0-9_-]+$/.test(presentation.view)) article.dataset.view = presentation.view;
       const entryMotion = presentation.entryMotion === 'still' ? 'still' : 'flow';
@@ -7488,6 +7502,11 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _activatePresentation(scene, article) {
+      if (article.dataset.textEntrancePending) {
+        this._presentationTimeout(() => {
+          delete article.dataset.textEntrancePending;
+        }, this._effectDelayMs(scene));
+      }
       const presentation = scene.presentation || {};
       const textNode = article.querySelector('.sp-text');
       const typing = presentation.typing;
@@ -7873,7 +7892,10 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     const i=this.document?.scenes.indexOf(scene),g=this._simultaneousBounds(i);if(!g.id)return originalQueue.call(this,scene);
     for(const member of this.document.scenes.slice(g.start,g.end+1)){
       const delay=this._effectDelayMs(member);
-      const run=()=>originalQueue.call(this,member);if(delay)this._presentationTimeout(run,delay);else run();
+      const run=()=>originalQueue.call(this,member);
+      if (delay && this._openingSECues) this._openingSECues.push(() => this._presentationTimeout(run,delay));
+      else if (delay) this._presentationTimeout(run,delay);
+      else run();
     }
   };
 

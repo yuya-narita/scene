@@ -6903,7 +6903,10 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const fxDuration = Math.max(.08, Math.min(6, asNumber(fxTiming.duration, 0)));
       const fxDelay = this._effectDelayMs(scene) / 1000;
       if (fxDuration > 0) article.style.setProperty('--sp-effect-duration', `${fxDuration}s`);
-      if (fxDelay > 0) article.style.setProperty('--sp-effect-delay', `${fxDelay}s`);
+      if (fxDelay > 0) {
+        article.style.setProperty('--sp-effect-delay', `${fxDelay}s`);
+        if (active) article.dataset.textEntrancePending = 'true';
+      }
       if (requestedEffect === 'auto') article.dataset.autoTransition = 'true';
       if (presentation.view && /^[a-zA-Z0-9_-]+$/.test(presentation.view)) article.dataset.view = presentation.view;
       const entryMotion = presentation.entryMotion === 'still' ? 'still' : 'flow';
@@ -7448,6 +7451,11 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _activatePresentation(scene, article) {
+      if (article.dataset.textEntrancePending) {
+        this._presentationTimeout(() => {
+          delete article.dataset.textEntrancePending;
+        }, this._effectDelayMs(scene));
+      }
       const presentation = scene.presentation || {};
       const textNode = article.querySelector('.sp-text');
       const typing = presentation.typing;

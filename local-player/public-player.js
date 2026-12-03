@@ -1070,9 +1070,11 @@
     // Critical: no await before this call.
     // begin() unlocks audio and enters Scene 1/continue Scene from the same
     // trusted user gesture that pressed START / CONTINUE.
-    player.begin();
+    const openingPlayer = player;
+    openingPlayer.begin({ deferDelayedSE: true });
 
     await openingBreath();
+    if (player !== openingPlayer || openingPlayer.destroyed) return;
 
     // The Scene's audio has already started from the trusted gesture. Reveal the
     // Player now and replay only its visual presentation so the entrance effect
@@ -1090,6 +1092,7 @@
     // actually revealed rather than ~690ms earlier at audio unlock.
     beginResonanceClock(performance.now());
     host.style.visibility = '';
+    openingPlayer.releaseOpeningSECues();
     host.style.pointerEvents = '';
     // V132 — Match the public Player's V128 input behavior. The Local Player
     // also has an outer opening shell, so the START button can retain focus

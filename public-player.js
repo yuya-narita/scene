@@ -1861,13 +1861,15 @@
     // Critical: no await before this call.
     // begin() unlocks audio and enters Scene 1/continue Scene from the same
     // trusted user gesture that pressed START / CONTINUE.
-    player.begin();
+    const openingPlayer = player;
+    openingPlayer.begin({ deferDelayedSE: true });
     if(!rereadPreview){
       sendAnalytics('read_start',{index:startAt});
       measureReading('read_start',startAt);
     }
 
     await openingBreath();
+    if (player !== openingPlayer || openingPlayer.destroyed) return;
 
     // The Scene's audio has already started from the trusted gesture. Reveal the
     // Player now and replay only its visual presentation so the entrance effect
@@ -1886,6 +1888,7 @@
     if(!rereadPreview)scheduleDeliveryWarm(player?.index ?? startAt);
     beginResonanceClock(performance.now());
     host.style.visibility = '';
+    openingPlayer.releaseOpeningSECues();
     host.style.pointerEvents = '';
     sceneReachReady=!rereadPreview&&Boolean(player)&&!host.hidden;
     if(sceneReachReady){sceneReachTracker?.reach(Number.isInteger(player?.index)?player.index:startAt);observeReadingReturn();}

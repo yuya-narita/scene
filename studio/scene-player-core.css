@@ -3592,3 +3592,9 @@ html.sp-scene-image-open body{
   animation:spFxStretchVerticalAhako var(--sp-effect-duration,.78s) cubic-bezier(.12,.72,.16,1) 1!important;
   animation-delay:var(--sp-effect-delay,0s)!important;
 }
+
+/* Keep layout measurable while authored text waits for its entrance. */
+.sp-scenes > .sp-scene.is-active[data-text-entrance-pending]:not([data-simultaneous-member]) .sp-text,
+.sp-scenes > .sp-scene.is-active[data-text-entrance-pending]:not([data-simultaneous-member]) .sp-handdrawn-frame {
+  opacity: 0 !important;
+}
