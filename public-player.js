@@ -16,6 +16,7 @@
   const introCoverDim = document.getElementById('publicIntroCoverDim');
   const startButton = document.getElementById('publicStart');
   const continueButton = document.getElementById('publicContinue');
+  const rereadCopyButton = document.getElementById('publicRereadCopy');
   const firstReadNote = document.getElementById('publicFirstReadNote');
   const shelfReturnLink = document.getElementById('publicShelfReturn');
 
@@ -374,9 +375,9 @@
     intro.toggleAttribute('data-first-read',firstReadEnabled());
     intro.toggleAttribute('data-reread-preview',rereadPreview);
     continueButton.hidden=rereadPreview || safeProgress()<=0;
-    startButton.textContent = rereadPreview
-      ? (rereadSceneCount() > 0 ? '冒頭を試し読み' : '本棚に入れる')
-      : 'はじめる';
+    startButton.hidden = rereadPreview && rereadSceneCount() === 0;
+    startButton.textContent = rereadPreview ? '冒頭を試し読み' : 'はじめる';
+    rereadCopyButton.hidden = !rereadPreview;
     firstReadNote.hidden=!firstReadEnabled();
     const price=firstReadAmount===null?'':`（${formatJPY(firstReadAmount)}）`;
     firstReadNote.textContent=rereadPreview?`読了済みです。全文を読み返すには購入が必要です${price}。`:`初回は最後まで無料。読み返しはMY COPY${price}で。`;
@@ -1921,11 +1922,15 @@
 
   intro.addEventListener('click', event=>{
     if(intro.hidden||documentData?.cover?.startTrigger!=='tap'||event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
-    startButton.click();
+    (startButton.hidden ? rereadCopyButton : startButton).click();
   });
   startButton.addEventListener('click', () => {
     if(!rereadPreview){try{localStorage.removeItem(storageKey());}catch(_){}}
     ensurePlayer(0);
+  });
+
+  rereadCopyButton.addEventListener('click', () => {
+    if (rereadPreview) showRereadOffer();
   });
 
   continueButton.addEventListener('click', () => {
