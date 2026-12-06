@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html', root);
+  const reader = new URL('manga-reader/immersive.html?v=reading-3', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -31,6 +31,7 @@
     dialog.className = 'ahako-manga-dialog';
     dialog.setAttribute('aria-label', doc.title || '漫画 Player');
     const frame = document.createElement('iframe');
+    frame.allowFullscreen = true;
     frame.title = doc.title || '漫画 Player';
 
     return new Promise((resolve, reject) => {

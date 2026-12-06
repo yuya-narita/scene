@@ -10,7 +10,7 @@
     "description": "ページ没入版の試し読み"
   },
   "cover": {
-    "src": "./bookstore/manga/works/window-seat/assets/page.webp",
+    "src": "./bookstore/manga/works/window-seat/assets/cover.webp",
     "fit": "contain"
   },
   "scenes": [

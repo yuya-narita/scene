@@ -9,7 +9,7 @@ const palette={paper:'#faf7ec',ink:'#201e1b',black:'#151819'};
 
 const interpolateRect=(a,b,t)=>Object.fromEntries(['x','y','w','h'].map(key=>[key,mix(a[key],b[key],t)]));
 const fit=(page,w,h)=>{
-  const scale=Math.min((w-18)/page.width,(h-12)/page.height);
+  const scale=Math.min(w/page.width,h/page.height);
   return {x:(w-page.width*scale)/2,y:(h-page.height*scale)/2,w:page.width*scale,h:page.height*scale};
 };
 const episodeAssets=new Set(['classroom','school','boy','reika']);

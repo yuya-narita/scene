@@ -1,8 +1,8 @@
 import {parseImmersive} from './immersive-project.mjs';
-import {ImmersiveRender} from './immersive-render.mjs';
+import {ImmersiveRender} from './immersive-render.mjs?v=reading-3';
 
 const el=id=>document.getElementById(id);
-const stage=el('stage'),view=el('view'),reduced=el('reduced');
+const stage=el('stage'),view=el('view'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let project, page, renderer, end, pageIndex=0, holdUntil=0;
 let active=false,progress=0,target=0,auto=false,raf=0,drag=null,lastFrame=0;
 let readPhase=0;
@@ -10,10 +10,10 @@ let pageScroll={x:0,y:0};
 const pointers=new Set();
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
-reduced.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let pageSwipe=null, skipPortalClick=false;
 
 function draw() {
-  renderer.draw(active?progress:readPhase,reduced.checked);
+  renderer.draw(active?progress:readPhase,reduced.matches);
   stage.dataset.position=active?String(progress):'0';
   if(!active){
     const rect=renderer.windowFor(page.entrance);
@@ -35,7 +35,8 @@ function activeUI(value) {
   active=value;
   stage.classList.toggle('spatial',value);
   el('routeControls').hidden=!value;
-  el('pageControls').hidden=value;
+  el('pageControls').hidden=value||project.pages.length<2;
+  el('larger').hidden=value;
   el('portal').hidden=value;
   el('cue').hidden=value;
 }
@@ -49,7 +50,7 @@ function goPage(which) {
   activeUI(false);
   resize();
   stage.scrollTo(pageScroll.x,pageScroll.y);
-  el('enter').focus({preventScroll:true});
+  el('portal').focus({preventScroll:true,focusVisible:false});
 }
 function clearAnimation(){
   if(raf)cancelAnimationFrame(raf);
@@ -72,7 +73,7 @@ function tick(now){
     if(target===next)holdUntil=now+(page.route[next]?.hold??0);
   }
   const remaining=target-progress;
-  progress=reduced.checked||Math.abs(remaining)<.002?target:progress+remaining*(1-Math.exp(-dt/68));
+  progress=reduced.matches||Math.abs(remaining)<.002?target:progress+remaining*(1-Math.exp(-dt/68));
   if(progress>=end){goPage(end);return;}
   if(progress<=0&&target===0&&!drag){goPage(0);return;}
   draw();
@@ -100,14 +101,36 @@ function step(direction){
   shift(Math.round(target)+direction-target);
 }
 
-el('portal').onclick=el('enter').onclick=enter;
+el('portal').onclick=event=>{
+  if(skipPortalClick&&event.detail!==0)return;
+  enter();
+};
+stage.addEventListener('pointerdown',event=>{
+  if(active)return;
+  if(!event.isPrimary){pageSwipe=null;return;}
+  skipPortalClick=false;
+  if(event.button===0&&project?.pages.length>1&&!stage.classList.contains('larger')){
+    pageSwipe={id:event.pointerId,x:event.clientX,y:event.clientY};
+  }
+});
+stage.addEventListener('pointercancel',()=>{pageSwipe=null;});
+stage.addEventListener('pointerup',event=>{
+  if(pageSwipe?.id!==event.pointerId)return;
+  const dx=event.clientX-pageSwipe.x,dy=event.clientY-pageSwipe.y;
+  pageSwipe=null;
+  if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.35)return;
+  skipPortalClick=true;
+  changePage(pageIndex+(dx>0?1:-1));
+});
 el('leave').onclick=()=>goPage(0);
 el('back').onclick=()=>step(-1);
 el('next').onclick=()=>step(1);
 el('auto').onclick=()=>{setAuto(!auto);schedule();};
 el('larger').onclick=()=>{
   const big=stage.classList.toggle('larger');
-  el('larger').textContent=big?'ページ全体に戻す':'ページを拡大';
+  el('larger').textContent=big?'−':'＋';
+  el('larger').setAttribute('aria-label',big?'ページ全体に戻す':'ページを拡大');
+  stage.scrollTo(0,0);
   resize();
   el('larger').setAttribute('aria-pressed',String(big));
 };
@@ -116,7 +139,20 @@ el('scrub').oninput=e=>{
   target=Number(e.target.value);
   schedule();
 };
-reduced.onchange=()=>draw();
+reduced.addEventListener('change',()=>{if(renderer?.page)draw();});
+const fullscreen=el('fullScreen');
+fullscreen.hidden=!document.fullscreenEnabled;
+fullscreen.onclick=async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch{fullscreen.hidden=true;}
+};
+document.addEventListener('fullscreenchange',()=>{
+  const full=Boolean(document.fullscreenElement);
+  fullscreen.setAttribute('aria-label',full?'全画面表示を終了':'全画面表示');
+  fullscreen.setAttribute('aria-pressed',String(full));
+});
 stage.addEventListener('wheel',e=>{
   if(e.ctrlKey || !e.deltaY)return;
   if(!active)return;
@@ -142,14 +178,23 @@ view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
   schedule();
 };
 document.addEventListener('keydown',e=>{
-  if(!active)return;
+  if(!active){
+    if(!page||e.target.closest('button,input')||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();
+    changePage(pageIndex+(e.key==='ArrowLeft'?1:-1));
+    return;
+  }
   if(e.key==='Escape'){goPage(0);return;}
   if(e.target===el('scrub')||!['ArrowUp','ArrowDown'].includes(e.key))return;
   e.preventDefault();
   step(e.key==='ArrowDown'?1:-1);
 });
 function resize(){
+  const zoomedWidth=Math.max(stage.clientWidth,Math.min(1120,Math.round(stage.clientWidth*1.5)));
+  stage.style.setProperty('--zoomed-width',zoomedWidth+'px');
+  stage.style.setProperty('--zoomed-height',Math.round(zoomedWidth*page.height/page.width)+'px');
   const w=view.clientWidth,h=view.clientHeight;
+  if(w<20||h<20)return;
   if(renderer.w!==w||renderer.h!==h)renderer.resize(w,h);
   draw();
 }
@@ -167,6 +212,7 @@ function updatePageUI(){
 function changePage(index){
   if(!project.pages[index])return;
   pageIndex=index;
+  if(stage.classList.contains('larger'))el('larger').click();
   page=project.pages[index];
   readPhase=0;
   pageScroll={x:0,y:0};
