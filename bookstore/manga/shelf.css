@@ -41,3 +41,5 @@ a:focus-visible { outline: 3px solid #965624; outline-offset: 4px; }
   article { grid-template-columns: 1fr; }
   figure { max-width: 280px; margin: auto; }
 }
+
+.cover-link { display: block; }

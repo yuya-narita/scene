@@ -16,3 +16,30 @@
   height: 100%;
   border: 0;
 }
+
+.ahako-manga-dialog .public-intro,
+.ahako-manga-dialog .public-ending { touch-action: pan-y pinch-zoom; }
+.ahako-manga-dialog .public-intro.has-manga-cover .public-intro-cover { background-size: contain; }
+.ahako-manga-dialog .has-manga-cover .public-intro-cover-dim,
+.ahako-manga-dialog .has-manga-cover .public-intro-copy { visibility: hidden; }
+.ahako-manga-dialog .manga-cover-hint {
+  margin: 4px auto 0;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  color: #fff;
+  background: #141616d9;
+}
+.ahako-manga-dialog .public-ending-box { --ending-delay: 160ms; }
+.ahako-manga-dialog .public-reread { transition-delay: 240ms; }
+.ahako-manga-dialog .manga-book-close {
+  position: fixed;
+  top: max(10px,env(safe-area-inset-top));
+  left: max(10px,env(safe-area-inset-left));
+  z-index: 110;
+  width: auto;
+  padding: 8px 14px;
+  font-size: 12px;
+  background: #141616e8;
+  color: #fff;
+}

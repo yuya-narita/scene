@@ -35,7 +35,7 @@ function activeUI(value) {
   active=value;
   stage.classList.toggle('spatial',value);
   el('routeControls').hidden=!value;
-  el('pageControls').hidden=value||project.pages.length<2;
+  el('pageControls').hidden=value;
   el('larger').hidden=value;
   el('portal').hidden=value;
   el('cue').hidden=value;
@@ -102,25 +102,31 @@ function step(direction){
 }
 
 el('portal').onclick=event=>{
-  if(skipPortalClick&&event.detail!==0)return;
+  if(active||(skipPortalClick&&event.detail!==0))return;
   enter();
 };
 stage.addEventListener('pointerdown',event=>{
   if(active)return;
   if(!event.isPrimary){pageSwipe=null;return;}
   skipPortalClick=false;
-  if(event.button===0&&project?.pages.length>1&&!stage.classList.contains('larger')){
-    pageSwipe={id:event.pointerId,x:event.clientX,y:event.clientY};
+  if(event.button===0&&page){
+    pageSwipe={id:event.pointerId,x:event.clientX,y:event.clientY,portal:event.target===el('portal')};
   }
 });
 stage.addEventListener('pointercancel',()=>{pageSwipe=null;});
 stage.addEventListener('pointerup',event=>{
   if(pageSwipe?.id!==event.pointerId)return;
-  const dx=event.clientX-pageSwipe.x,dy=event.clientY-pageSwipe.y;
+  const {x,y,portal}=pageSwipe;
+  const dx=event.clientX-x,dy=event.clientY-y;
   pageSwipe=null;
-  if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.35)return;
+  if(portal&&event.pointerType!=='mouse'&&Math.abs(dx)<=9&&Math.abs(dy)<=9){
+    skipPortalClick=true;
+    enter();
+    return;
+  }
+  if(stage.classList.contains('larger')||Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.35)return;
   skipPortalClick=true;
-  changePage(pageIndex+(dx>0?1:-1));
+  turnPage(dx>0?1:-1);
 });
 el('leave').onclick=()=>goPage(0);
 el('back').onclick=()=>step(-1);
@@ -181,7 +187,7 @@ document.addEventListener('keydown',e=>{
   if(!active){
     if(!page||e.target.closest('button,input')||!['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();
-    changePage(pageIndex+(e.key==='ArrowLeft'?1:-1));
+    turnPage(e.key==='ArrowLeft'?1:-1);
     return;
   }
   if(e.key==='Escape'){goPage(0);return;}
@@ -206,8 +212,8 @@ function updatePageUI(){
   el('pageNumber').textContent=(pageIndex+1)+' / '+project.pages.length;
   el('view').setAttribute('aria-label',project.title+' '+page.title);
   el('transcript').textContent=page.panels.flatMap(p=>[...p.bubbles.map(b=>b.text.replaceAll('\n','')),p.imageText]).filter(Boolean).join(' ');
-  el('previousPage').disabled=pageIndex===0;
-  el('nextPage').disabled=pageIndex===project.pages.length-1;
+  el('previousPage').setAttribute('aria-label',pageIndex===0?'表紙に戻る':'前のページ');
+  el('nextPage').setAttribute('aria-label',pageIndex===project.pages.length-1?'読了画面へ':'次のページ');
 }
 function changePage(index){
   if(!project.pages[index])return;
@@ -222,8 +228,23 @@ function changePage(index){
 }
 
 
-el('previousPage').onclick=()=>changePage(pageIndex-1);
-el('nextPage').onclick=()=>changePage(pageIndex+1);
+function turnPage(direction){
+  if(active||!page)return;
+  const index=pageIndex+direction;
+  if(index<0||index>=project.pages.length){
+    parent.postMessage({kind:index<0?'ahako-manga-front':'ahako-manga-finished'},location.origin);
+    return;
+  }
+  changePage(index);
+}
+el('previousPage').onclick=()=>turnPage(-1);
+el('nextPage').onclick=()=>turnPage(1);
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==parent||event.data?.kind!=='ahako-manga-page'||!page)return;
+  if(event.data.rewind)changePage(0);
+  resize();
+  el('portal').focus({preventScroll:true,focusVisible:false});
+});
 el('closeBook').onclick=()=>parent.postMessage({kind:'ahako-manga-close'},location.origin);
 
 async function start(event){
