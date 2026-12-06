@@ -34,11 +34,9 @@ main {
 }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; }
 .stage.spatial { touch-action: none; overscroll-behavior: contain; cursor: pointer; }
-.stage.larger:not(.spatial) { overflow: auto; touch-action: auto; }
-.stage.larger:not(.spatial) #pageSurface { width: var(--zoomed-width); height: var(--zoomed-height); }
 #pageSurface { position: relative; height: 100%; }
-#view, #pageBehind { display: block; width: 100%; height: 100%; }
-#pageBehind { position: absolute; inset: 0; }
+#view, #pagePreview { display: block; width: 100%; height: 100%; }
+#pagePreview { position: absolute; inset: 0; }
 #portal { position: absolute; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 #portal:hover, #portal:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .portal-cue {
@@ -76,20 +74,16 @@ main {
 }
 #routeControls {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   padding-right: max(16px, env(safe-area-inset-right));
   border: 0;
   background: #07080b;
 }
-#tap {
-  opacity: .75;
+#scrollHint {
+  margin-inline: auto;
+  color: var(--sp-sub);
   font: 12px system-ui, sans-serif;
-  letter-spacing: .2em;
-  color: white;
-  background: #07080ba8;
-  border-radius: 3px;
-  padding: 4px 6px;
 }
-#tap::before { display: none; }
+#scrollHint span { margin-right: 3px; }
 #auto { cursor: pointer; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

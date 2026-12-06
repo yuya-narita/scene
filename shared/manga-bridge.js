@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=reading-5', root);
+  const reader = new URL('manga-reader/immersive.html?v=reading-6', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -46,18 +46,18 @@
     part(intro, 'publicIntroTitle').textContent = doc.title || '漫画';
     part(intro, 'publicIntroAuthor').textContent = doc.author || '';
     intro.querySelector('.public-reading-privacy')?.remove();
-    intro.dataset.startTrigger = 'tap';
-    const start = part(intro, 'publicStart');
+    const actions = intro.querySelector('.public-intro-actions');
     const hint = document.createElement('p');
     hint.className = 'manga-cover-hint';
     hint.textContent = '右へスワイプで読む';
-    start.after(hint);
+    hint.tabIndex = -1;
+    actions.replaceChildren(hint);
 
     const label = part(ending, 'publicEndingLabel');
     label.textContent = '読了';
     label.hidden = false;
     const toCover = part(ending, 'publicEndingCover');
-    return {intro,ending,start,toCover};
+    return {intro,ending,hint,toCover};
   }
 
   async function open(doc, {source, onClose} = {}) {
@@ -65,7 +65,7 @@
     if (!manga || (source && !source.startsWith(workAssets.href))) return false;
     if (manga.version !== 1) throw new Error('この漫画の形式には対応していません。');
     const resources = resourcesFor(manga.resources, source);
-    const {onTap} = await import(new URL('shared/manga-input.mjs?v=reading-5', root));
+    const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=reading-6', root));
     const previousTitle = document.title;
     const dialog = document.createElement('dialog');
     dialog.className = 'ahako-manga-dialog';
@@ -75,7 +75,9 @@
     back.type = 'button';
     back.className = 'public-shelf-return manga-book-close';
     back.textContent = source?'← あ箱書店へ':'← ファイル選択へ';
-    back.hidden = true;
+    const endBack = back.cloneNode(true);
+    screens.intro.append(back);
+    screens.ending.append(endBack);
     const frame = document.createElement('iframe');
     frame.inert = true;
     frame.setAttribute('aria-hidden','true');
@@ -84,67 +86,68 @@
     frame.title = doc.title || '漫画 Player';
 
     return new Promise((resolve, reject) => {
-      let opened = false, screen = 'loading', swipe = null, swipeLayer = null, settling = false;
+      let opened = false, screen = 'loading', swipe = null, slide = null, settling = false;
       const reduced = matchMedia('(prefers-reduced-motion: reduce)');
       function send(kind, data = {}) {
         frame.contentWindow.postMessage({kind,...data},reader.origin);
       }
       function clearDrag() {
-        swipeLayer = null;
-        dialog.classList.remove('manga-turning', 'manga-edge-to-ending');
+        slide = null;
+        dialog.classList.remove('manga-turning');
         for (const layer of [frame, screens.intro, screens.ending]) {
           layer.style.transform = '';
-          layer.classList.remove('manga-outgoing');
+          layer.classList.remove('manga-outgoing', 'manga-incoming');
         }
         screens.intro.hidden = screen !== 'cover';
         screens.ending.hidden = screen !== 'ending';
         frame.style.visibility = screen === 'page' ? '' : 'hidden';
       }
-      function dragTo(front, next, dx) {
-        swipeLayer = front;
+      function dragTo(next, dx, direction) {
+        const layers = {cover:screens.intro,page:frame,ending:screens.ending};
+        const current = layers[screen], incoming = layers[next];
+        if (slide && slide.incoming !== incoming) clearDrag();
         dialog.classList.add('manga-turning');
-        dialog.classList.toggle('manga-edge-to-ending', next === 'ending');
-        front.classList.add('manga-outgoing');
-        screens.intro.hidden = screen !== 'cover' && next !== 'cover';
-        screens.ending.hidden = screen !== 'ending' && next !== 'ending';
+        current.classList.add('manga-outgoing');
+        incoming.classList.add('manga-incoming');
+        incoming.hidden = false;
         frame.style.visibility = '';
-        front.style.transform = 'translateX('+dx+'px)';
+        const offset = direction * dialog.clientWidth;
+        slide = {current,incoming,dx,offset};
+        positionSlide(current,incoming,dx,offset);
       }
-      async function settleDrag(next, commit, direction) {
-        const front = swipeLayer;
-        if (!front || settling) return;
+      async function releaseSlide(next, commit) {
+        if (!slide || settling) return;
         settling = true;
-        const dx = commit ? direction * dialog.clientWidth : 0;
-        const animation = front.animate(
-          [{transform:front.style.transform},{transform:'translateX('+dx+'px)'}],
-          {duration:reduced.matches?0:230,easing:'ease-out',fill:'forwards'}
-        );
-        await animation.finished;
+        const {current,incoming,dx,offset} = slide;
+        const stop = await settleSlide(current,incoming,dx,offset,commit,reduced.matches?0:230);
         if (commit) show(next);
         else clearDrag();
-        animation.cancel();
+        stop();
         settling = false;
-        if (front === frame) send('ahako-manga-edge-done');
+        if (current === frame) send('ahako-manga-edge-done');
       }
       function show(next, rewind = false) {
         screen = next;
+        dialog.dataset.screen = next;
         clearDrag();
         screens.intro.inert = next !== 'cover';
         screens.ending.inert = next !== 'ending';
         screens.ending.classList.remove('is-visible');
+        screens.ending.classList.toggle('manga-ending-reset',next === 'ending');
         if (next === 'ending') {
           requestAnimationFrame(() => requestAnimationFrame(() => {
-            if (screen === 'ending') screens.ending.classList.add('is-visible');
+            if (screen !== 'ending') return;
+            screens.ending.classList.remove('manga-ending-reset');
+            screens.ending.classList.add('is-visible');
           }));
         }
-        back.hidden = next === 'page';
         frame.inert = next !== 'page';
         frame.setAttribute('aria-hidden', String(next !== 'page'));
         if (next === 'page') {
           send('ahako-manga-page',{rewind});
         } else {
           if (next === 'cover') send('ahako-manga-rewind');
-          (next === 'cover' ? screens.start : screens.toCover).focus({preventScroll:true});
+          (next === 'cover' ? screens.hint : screens.toCover).focus({preventScroll:true});
         }
       }
       function cleanUp() {
@@ -181,7 +184,7 @@
             if (!opened) fail(event.data.message || '漫画を開けませんでした。');
             break;
           case 'ahako-manga-edge-drag':
-            if (screen==='page'&&!settling) dragTo(frame,event.data.edge,event.data.dx);
+            if (screen==='page'&&!settling) dragTo(event.data.edge,event.data.dx,event.data.edge==='ending'?1:-1);
             break;
           case 'ahako-manga-edge-reset':
             if (screen==='page'&&!settling) clearDrag();
@@ -189,14 +192,14 @@
           case 'ahako-manga-edge-settle':
             if (screen==='page') {
               const {edge,commit}=event.data;
-              settleDrag(edge,commit,edge==='ending'?1:-1);
+              releaseSlide(edge,commit);
             }
             break;
           case 'ahako-manga-front':
-            if (screen === 'page' && !swipeLayer) show('cover');
+            if (screen === 'page' && !slide) show('cover');
             break;
           case 'ahako-manga-finished':
-            if (screen === 'page' && !swipeLayer) show('ending');
+            if (screen === 'page' && !slide) show('ending');
             break;
           case 'ahako-manga-close':
             close();
@@ -208,13 +211,11 @@
       dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
       frame.src = reader.href;
       onTap(back,close);
-      screens.intro.onclick = event => {if(screen === 'cover'&&!settling&&(!blockClick||event.detail===0))show('page',true);};
+      onTap(endBack,close);
       onTap(screens.toCover,()=>show('cover'));
-      let blockClick = false;
       dialog.addEventListener('pointerdown',event=>{
         if(!event.isPrimary||event.button!==0||settling||!['cover','ending'].includes(screen))return;
-        blockClick=false;
-        if(event.target===back)return;
+        if(event.target.closest('.manga-book-close'))return;
         swipe={id:event.pointerId,x:event.clientX,y:event.clientY};
       });
       dialog.addEventListener('pointermove',event=>{
@@ -228,29 +229,26 @@
         const direction=screen==='cover'?1:-1;
         const distance=Math.min(dialog.clientWidth,Math.max(0,direction*dx));
         swipe.distance=distance;
-        dragTo(screen==='cover'?screens.intro:screens.ending,'page',direction*distance);
+        dragTo('page',direction*distance,direction);
       });
       function release(event){
         if(swipe?.id!==event.pointerId)return;
         const {axis,distance}=swipe;
         swipe=null;
-        if(!axis){
-          if(screen==='cover'&&event.type==='pointerup'&&event.pointerType!=='mouse'&&screens.intro.contains(event.target))show('page',true);
-          return;
-        }
-        blockClick=true;
         if(axis!=='horizontal')return;
         const commit=event.type==='pointerup'&&distance>=Math.min(76,dialog.clientWidth*.20);
-        settleDrag('page',commit,screen==='cover'?1:-1);
+        releaseSlide('page',commit);
       }
       dialog.addEventListener('pointerup',release);
       dialog.addEventListener('pointercancel',release);
       dialog.addEventListener('lostpointercapture',event=>{if(event.target===dialog)release(event);});
       dialog.addEventListener('keydown',event=>{
-        if(!settling&&screen==='cover'&&event.key==='ArrowLeft'){event.preventDefault();show('page',true);}
-        if(!settling&&screen==='ending'&&event.key==='ArrowRight'){event.preventDefault();show('page');}
+        if(settling||swipe||!((screen==='cover'&&event.key==='ArrowLeft')||(screen==='ending'&&event.key==='ArrowRight')))return;
+        event.preventDefault();
+        dragTo('page',0,screen==='cover'?1:-1);
+        releaseSlide('page',true);
       });
-      dialog.append(frame,screens.intro,screens.ending,back);
+      dialog.append(frame,screens.intro,screens.ending);
       document.body.append(dialog);
       dialog.showModal();
     });

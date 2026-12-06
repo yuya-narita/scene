@@ -1,14 +1,13 @@
-import {onTap} from '../shared/manga-input.mjs?v=reading-5';
+import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=reading-6';
 import {parseImmersive} from './immersive-project.mjs';
 import {ImmersiveRender} from './immersive-render.mjs?v=reading-3';
 
 const el=id=>document.getElementById(id);
-const stage=el('stage'),view=el('view'),surface=el('pageSurface'),behind=el('pageBehind');
+const stage=el('stage'),view=el('view'),surface=el('pageSurface'),previewCanvas=el('pagePreview');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let project, page, renderer, preview, end, pageIndex=0, holdUntil=0;
 let active=false,progress=0,target=0,auto=false,raf=0,drag=null,lastFrame=0;
 let readPhase=0;
-let pageScroll={x:0,y:0};
 const pointers=new Set();
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
@@ -35,7 +34,6 @@ function activeUI(value) {
   stage.classList.toggle('spatial',value);
   el('routeControls').hidden=!value;
   el('pageControls').hidden=value;
-  el('larger').hidden=value;
   el('closeBook').setAttribute('aria-label',value?'漫画ページに戻る':'表紙に戻る');
   el('portal').hidden=value;
   el('cue').hidden=value;
@@ -49,7 +47,6 @@ function goPage(which, focus=true) {
   progress=target=which;
   activeUI(false);
   resize();
-  stage.scrollTo(pageScroll.x,pageScroll.y);
   if(focus)el('closeBook').focus({preventScroll:true,focusVisible:false});
 }
 function clearAnimation(){
@@ -83,12 +80,11 @@ function tick(now){
 function enter(){
   clearAnimation();
   setAuto(false);
-  pageScroll={x:stage.scrollLeft,y:stage.scrollTop};
   activeUI(true);
   progress=0;
   target=1;
   resize();
-  el('tap').focus({preventScroll:true,focusVisible:false});
+  el('auto').focus({preventScroll:true,focusVisible:false});
   schedule();
 }
 function shift(by){
@@ -108,13 +104,13 @@ el('portal').onclick=event=>{
 function send(kind,data={}){
   parent.postMessage({kind,...data},location.origin);
 }
-function showDrag(dx){
-  const index=pageIndex+(dx>0?1:-1);
+function showDrag(dx,direction=dx<0?-1:1){
+  const index=pageIndex+direction;
   const edge=index<0?'cover':index>=project.pages.length?'ending':null;
   if(pageSwipe.edge&&pageSwipe.edge!==edge)send('ahako-manga-edge-reset');
   if(edge){
     surface.style.transform='';
-    behind.hidden=true;
+    previewCanvas.hidden=true;
     send('ahako-manga-edge-drag',{edge,dx});
   }else{
     if(pageSwipe.index!==index){
@@ -122,14 +118,15 @@ function showDrag(dx){
       if(preview.w!==renderer.w||preview.h!==renderer.h)preview.resize(renderer.w,renderer.h);
       preview.draw(0,reduced.matches);
     }
-    behind.hidden=false;
-    surface.style.transform='translateX('+dx+'px)';
+    previewCanvas.hidden=false;
+    positionSlide(surface,previewCanvas,dx,direction*stage.clientWidth);
   }
-  Object.assign(pageSwipe,{dx,index,edge});
+  Object.assign(pageSwipe,{dx,index,edge,direction});
 }
 async function finishDrag(event){
   if(pageSwipe?.id!==event.pointerId)return;
-  const {dx,index,edge,portal,axis}=pageSwipe;
+  const gesture=pageSwipe;
+  const {dx,portal,axis}=gesture;
   pageSwipe=null;
   if(axis!=='horizontal'){
     if(!axis&&portal&&event.type==='pointerup'&&event.pointerType!=='mouse'){
@@ -139,23 +136,21 @@ async function finishDrag(event){
     return;
   }
   skipPortalClick=true;
-  const width=stage.clientWidth;
-  const commit=event.type==='pointerup'&&Math.abs(dx)>=Math.min(76,width*.20);
-  const targetX=commit?Math.sign(dx)*width:0;
+  const commit=event.type==='pointerup'&&Math.abs(dx)>=Math.min(76,stage.clientWidth*.20);
+  settlePage(gesture,commit);
+}
+async function settlePage({dx,index,edge,direction},commit){
   settling=true;
   if(edge){
     send('ahako-manga-edge-settle',{edge,commit});
     return;
   }
-  const animation=surface.animate(
-    [{transform:'translateX('+dx+'px)'},{transform:'translateX('+targetX+'px)'}],
-    {duration:reduced.matches?0:230,easing:'ease-out',fill:'forwards'}
-  );
-  await animation.finished;
+  const stop=await settleSlide(surface,previewCanvas,dx,direction*stage.clientWidth,commit,reduced.matches?0:230);
   if(commit)changePage(index);
   surface.style.transform='';
-  animation.cancel();
-  behind.hidden=true;
+  previewCanvas.style.transform='';
+  previewCanvas.hidden=true;
+  stop();
   settling=false;
 }
 stage.addEventListener('pointerdown',event=>{
@@ -170,7 +165,6 @@ stage.addEventListener('pointermove',event=>{
   const dx=event.screenX-pageSwipe.x,dy=event.screenY-pageSwipe.y;
   if(!pageSwipe.axis&&Math.hypot(dx,dy)>9){
     pageSwipe.axis=Math.abs(dx)>Math.abs(dy)*1.25?'horizontal':'vertical';
-    if(stage.classList.contains('larger'))pageSwipe.axis='vertical';
     if(pageSwipe.axis==='horizontal')stage.setPointerCapture(event.pointerId);
   }
   if(pageSwipe.axis==='horizontal')showDrag(clamp(dx,-stage.clientWidth,stage.clientWidth));
@@ -178,17 +172,7 @@ stage.addEventListener('pointermove',event=>{
 stage.addEventListener('pointerup',finishDrag);
 stage.addEventListener('pointercancel',finishDrag);
 stage.addEventListener('lostpointercapture',event=>{if(event.target===stage)finishDrag(event);});
-onTap(el('tap'),()=>step(1));
 onTap(el('auto'),()=>{setAuto(!auto);schedule();});
-function toggleZoom(){
-  const big=stage.classList.toggle('larger');
-  el('larger').textContent=big?'−':'＋';
-  el('larger').setAttribute('aria-label',big?'ページ全体に戻す':'ページを拡大');
-  stage.scrollTo(0,0);
-  resize();
-  el('larger').setAttribute('aria-pressed',String(big));
-}
-onTap(el('larger'),toggleZoom);
 reduced.addEventListener('change',()=>{if(renderer?.page)draw();});
 const fullscreen=el('fullScreen');
 fullscreen.hidden=!document.fullscreenEnabled;
@@ -245,9 +229,6 @@ document.addEventListener('keydown',e=>{
   step(e.key==='ArrowDown'?1:-1);
 });
 function resize(){
-  const zoomedWidth=Math.max(stage.clientWidth,Math.min(1120,Math.round(stage.clientWidth*1.5)));
-  stage.style.setProperty('--zoomed-width',zoomedWidth+'px');
-  stage.style.setProperty('--zoomed-height',Math.round(zoomedWidth*page.height/page.width)+'px');
   const w=view.clientWidth,h=view.clientHeight;
   if(w<20||h<20)return;
   if(renderer.w!==w||renderer.h!==h)renderer.resize(w,h);
@@ -266,10 +247,8 @@ function updatePageUI(){
 function changePage(index,focus=true){
   if(!project.pages[index])return;
   pageIndex=index;
-  if(stage.classList.contains('larger'))toggleZoom();
   page=project.pages[index];
   readPhase=0;
-  pageScroll={x:0,y:0};
   renderer.setPage(page);
   updatePageUI();
   goPage(0,focus);
@@ -278,12 +257,11 @@ function changePage(index,focus=true){
 
 function turnPage(direction){
   if(active||!page||pageSwipe?.axis==='horizontal'||settling)return;
-  const index=pageIndex+direction;
-  if(index<0||index>=project.pages.length){
-    parent.postMessage({kind:index<0?'ahako-manga-front':'ahako-manga-finished'},location.origin);
-    return;
-  }
-  changePage(index);
+  pageSwipe={};
+  showDrag(0,direction);
+  const gesture=pageSwipe;
+  pageSwipe=null;
+  settlePage(gesture,true);
 }
 onTap(el('previousPage'),()=>turnPage(-1));
 onTap(el('nextPage'),()=>turnPage(1));
@@ -309,7 +287,7 @@ async function start(event){
     page=project.pages[0];
     renderer=new ImmersiveRender(view,project,event.data.resources);
     await renderer.load();
-    preview=new ImmersiveRender(behind,project);
+    preview=new ImmersiveRender(previewCanvas,project);
     preview.images=renderer.images;
     renderer.setPage(page);
     el('author').textContent=event.data.author||'';

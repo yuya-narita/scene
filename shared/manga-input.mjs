@@ -3,12 +3,14 @@
 export function onTap(button, activate) {
   let touch = null;
   let handled = false;
+  let pressed = false;
   button.addEventListener('pointerdown', event => {
     handled = false;
-    touch = event.isPrimary && event.button === 0 && event.pointerType !== 'mouse'
+    pressed = event.isPrimary && event.button === 0;
+    touch = pressed && event.pointerType !== 'mouse'
       ? {id:event.pointerId,x:event.clientX,y:event.clientY} : null;
   });
-  button.addEventListener('pointercancel', () => { touch = null; });
+  button.addEventListener('pointercancel', () => { touch = null; pressed = false; });
   button.addEventListener('pointerup', event => {
     const tap = touch;
     touch = null;
@@ -17,6 +19,28 @@ export function onTap(button, activate) {
     if (button.contains(button.ownerDocument.elementFromPoint(event.clientX,event.clientY))) activate();
   });
   button.addEventListener('click', event => {
-    if (!handled || event.detail === 0) activate();
+    const activateClick = event.detail === 0 || (pressed && !handled);
+    pressed = false;
+    if (activateClick) activate();
   });
+}
+
+function translate(x) {
+  return 'translate3d('+x+'px,0,0)';
+}
+
+export function positionSlide(current, incoming, dx, offset) {
+  current.style.transform = translate(dx);
+  incoming.style.transform = translate(dx-offset);
+}
+
+export async function settleSlide(current, incoming, dx, offset, commit, duration) {
+  const end = commit ? offset : 0;
+  const options = {duration,easing:'ease-out',fill:'forwards'};
+  const slides = [
+    current.animate([{transform:translate(dx)},{transform:translate(end)}],options),
+    incoming.animate([{transform:translate(dx-offset)},{transform:translate(end-offset)}],options)
+  ];
+  await Promise.all(slides.map(slide => slide.finished));
+  return () => slides.forEach(slide => slide.cancel());
 }
