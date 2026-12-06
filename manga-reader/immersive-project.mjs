@@ -49,7 +49,8 @@ export function parseImmersive(data){
   const validNode=n=>n&&text(n.id)&&text(n.label)&&validCamera(n.camera)
     &&(n.hold==null||finite(n.hold,0,5000))&&(n.ms==null||finite(n.ms,250,6000));
   const validPage=q=>q&&text(q.id)&&text(q.title)&&finite(q.width,320,2400)&&finite(q.height,320,3200)
-    &&(!q.titleArt||asset(q.titleArt))&&validArray(q.panels,2,40,v=>validPanel(v,q))&&new Set(q.panels.map(v=>v.id)).size===q.panels.length
+    &&(q.pageImage!=null ? typeof q.pageImage==='string'&&/^[a-z0-9_-]+$/i.test(q.pageImage)&&!asset(q.pageImage) : validImmersivePage(q));
+  const validImmersivePage=q=>(!q.titleArt||asset(q.titleArt))&&validArray(q.panels,2,40,v=>validPanel(v,q))&&new Set(q.panels.map(v=>v.id)).size===q.panels.length
     &&q.entrance!==q.exit&&q.panels.some(v=>v.id===q.entrance)&&q.panels.some(v=>v.id===q.exit)
     &&validArray(q.space,1,40,validLayer)&&validArray(q.route,6,60,validNode)
     &&new Set(q.route.map(v=>v.id)).size===q.route.length
@@ -60,7 +61,7 @@ export function parseImmersive(data){
   if(p.images&&(!Object.entries(p.images).every(([id,url])=>asset(id)&&typeof url==='string'&&
     url.length<6_000_000&&/^data:image\/(png|jpeg|webp);base64,[\w+/]+=*$/i.test(url))))
     throw Error('差し替え素材に対応していない画像が含まれています。');
-  p.pages.forEach(connectWindows);
+  p.pages.filter(page=>!page.pageImage).forEach(connectWindows);
   return p;
 }
 
@@ -76,6 +77,7 @@ export function addPanel(page){
 export function immersiveAssetIds(project){
   const ids=new Set();
   for(const page of project.pages){
+    if(page.pageImage)continue;
     for(const id of [page.titleArt,page.inset?.asset])if(id)ids.add(id);
     for(const layer of page.space)if(layer.asset)ids.add(layer.asset);
     for(const panel of page.panels){

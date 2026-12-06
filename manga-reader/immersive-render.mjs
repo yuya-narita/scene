@@ -1,5 +1,5 @@
 import {assets} from './immersive-data.mjs';
-import {immersiveAssetIds} from './immersive-project.mjs';
+import {immersiveAssetIds} from './immersive-project.mjs?v=reading-7';
 import {cameraAt} from './immersive-camera.mjs';
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
@@ -23,10 +23,11 @@ export class ImmersiveRender {
     this.ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
     this.paper=document.createElement('canvas');
     this.images=new Map();
+    this.unavailablePages=new Set();
   }
   setPage(page){
     this.page=page;
-    this.planes=[...page.space].sort((a,b)=>(a.order??-a.z)-(b.order??-b.z));
+    this.planes=[...(page.space??[])].sort((a,b)=>(a.order??-a.z)-(b.order??-b.z));
     if(this.w) this.resize(this.w,this.h);
   }
   refreshPage(){
@@ -211,6 +212,17 @@ export class ImmersiveRender {
     ctx.fillStyle=palette.paper;
     ctx.fillRect(0,0,page.width,page.height);
     ctx.fillStyle=palette.ink;
+    if(page.pageImage){
+      const image=this.images.get(page.pageImage);
+      if(image)ctx.drawImage(image,0,0,page.width,page.height);
+      else{
+        ctx.font='30px '+bubbleFont;
+        ctx.textAlign='center';
+        ctx.fillText(this.unavailablePages.has(page.pageImage)?'画像を読み込めませんでした':'ページを読み込んでいます…',page.width/2,page.height/2);
+        ctx.textAlign='left';
+      }
+      return;
+    }
     if(!page.panelHeader){
       const titleArt=this.images.get(page.titleArt);
       if(titleArt){
@@ -260,6 +272,13 @@ export class ImmersiveRender {
     const {route,narration}=page;
     if(!this.pageRect)return;
     const ctx=this.ctx,full={x:0,y:0,w:this.w,h:this.h};
+    if(page.pageImage){
+      const {x,y,w,h}=this.pageRect;
+      ctx.fillStyle=palette.black;
+      ctx.fillRect(0,0,this.w,this.h);
+      ctx.drawImage(this.paper,x,y,w,h);
+      return;
+    }
     const end=route.length-1;
     const p=reduced?Math.round(progress):progress;
     if(override){this.world(ctx,full,override,page.whiteSpace?1:0);return;}

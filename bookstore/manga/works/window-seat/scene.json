@@ -7,7 +7,7 @@
   "theme": "dark",
   "metadata": {
     "episode": "1",
-    "description": "ページ没入版の試し読み"
+    "description": "第1話 全20ページ試し読み"
   },
   "cover": {
     "src": "./bookstore/manga/works/window-seat/assets/cover.webp",
@@ -569,6 +569,139 @@
               }
             ],
             "narration": []
+          },
+          {
+            "id": "p02",
+            "title": "隣の席の少女",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p02"
+          },
+          {
+            "id": "p03",
+            "title": "消しゴムがない",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p03"
+          },
+          {
+            "id": "p04",
+            "title": "初めての接触",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p04"
+          },
+          {
+            "id": "p05",
+            "title": "ありがとう",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p05"
+          },
+          {
+            "id": "p06",
+            "title": "放課後",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p06"
+          },
+          {
+            "id": "p07",
+            "title": "総帥帰還",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p07"
+          },
+          {
+            "id": "p08",
+            "title": "秘密組織CROWN",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p08"
+          },
+          {
+            "id": "p09",
+            "title": "世界経済の報告",
+            "width": 1055,
+            "height": 1491,
+            "pageImage": "p09"
+          },
+          {
+            "id": "p10",
+            "title": "緊急議題",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p10"
+          },
+          {
+            "id": "p11",
+            "title": "歴史的な一歩",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p11"
+          },
+          {
+            "id": "p12",
+            "title": "歓喜",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p12"
+          },
+          {
+            "id": "p13",
+            "title": "次なる作戦",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p13"
+          },
+          {
+            "id": "p14",
+            "title": "作戦終了",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p14"
+          },
+          {
+            "id": "p15",
+            "title": "世界征服より難しい",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p15"
+          },
+          {
+            "id": "p16",
+            "title": "翌朝",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p16"
+          },
+          {
+            "id": "p17",
+            "title": "言えない言葉",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p17"
+          },
+          {
+            "id": "p18",
+            "title": "贈り物",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p18"
+          },
+          {
+            "id": "p19",
+            "title": "厳重保管",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p19"
+          },
+          {
+            "id": "p20",
+            "title": "次なる目標",
+            "width": 1086,
+            "height": 1448,
+            "pageImage": "p20"
           }
         ]
       },
@@ -580,7 +713,26 @@
         "sakuraThought": "assets/sakuraThought.webp",
         "penSound": "assets/penSound.webp",
         "reikaSeat": "assets/reikaSeat.webp",
-        "sakuraSeat": "assets/sakuraSeat.webp"
+        "sakuraSeat": "assets/sakuraSeat.webp",
+        "p02": "assets/p02.jpeg",
+        "p03": "assets/p03.jpeg",
+        "p04": "assets/p04.jpeg",
+        "p05": "assets/p05.jpeg",
+        "p06": "assets/p06.jpeg",
+        "p07": "assets/p07.jpeg",
+        "p08": "assets/p08.jpeg",
+        "p09": "assets/p09.jpeg",
+        "p10": "assets/p10.jpeg",
+        "p11": "assets/p11.jpeg",
+        "p12": "assets/p12.jpeg",
+        "p13": "assets/p13.jpeg",
+        "p14": "assets/p14.jpeg",
+        "p15": "assets/p15.jpeg",
+        "p16": "assets/p16.jpeg",
+        "p17": "assets/p17.jpeg",
+        "p18": "assets/p18.jpeg",
+        "p19": "assets/p19.jpeg",
+        "p20": "assets/p20.jpeg"
       }
     }
   }

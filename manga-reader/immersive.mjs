@@ -1,6 +1,6 @@
-import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=reading-6';
-import {parseImmersive} from './immersive-project.mjs';
-import {ImmersiveRender} from './immersive-render.mjs?v=reading-3';
+import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=reading-7';
+import {parseImmersive} from './immersive-project.mjs?v=reading-7';
+import {ImmersiveRender} from './immersive-render.mjs?v=reading-7';
 
 const el=id=>document.getElementById(id);
 const stage=el('stage'),view=el('view'),surface=el('pageSurface'),previewCanvas=el('pagePreview');
@@ -9,6 +9,8 @@ let project, page, renderer, preview, end, pageIndex=0, holdUntil=0;
 let active=false,progress=0,target=0,auto=false,raf=0,drag=null,lastFrame=0;
 let readPhase=0;
 const pointers=new Set();
+const pendingPages=new Set();
+let nearbyPages=new Set();
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
 let pageSwipe=null, settling=false, skipPortalClick=false;
@@ -16,7 +18,7 @@ let pageSwipe=null, settling=false, skipPortalClick=false;
 function draw() {
   renderer.draw(active?progress:readPhase,reduced.matches);
   stage.dataset.position=active?String(progress):'0';
-  if(!active){
+  if(!active&&!page.pageImage){
     const rect=renderer.windowFor(page.entrance);
     Object.assign(el('portal').style,{left:rect.x+'px',top:rect.y+'px',width:rect.w+'px',height:rect.h+'px'});
     Object.assign(el('cue').style,{left:(rect.x+rect.w-3)+'px',top:(rect.y+rect.h-3)+'px',transform:'translate(-100%,-100%)'});
@@ -35,8 +37,8 @@ function activeUI(value) {
   el('routeControls').hidden=!value;
   el('pageControls').hidden=value;
   el('closeBook').setAttribute('aria-label',value?'漫画ページに戻る':'表紙に戻る');
-  el('portal').hidden=value;
-  el('cue').hidden=value;
+  el('portal').hidden=value||Boolean(page.pageImage);
+  el('cue').hidden=el('portal').hidden;
 }
 function goPage(which, focus=true) {
   clearAnimation();
@@ -78,6 +80,7 @@ function tick(now){
   else lastFrame=0;
 }
 function enter(){
+  if(page.pageImage)return;
   clearAnimation();
   setAuto(false);
   activeUI(true);
@@ -115,6 +118,7 @@ function showDrag(dx,direction=dx<0?-1:1){
   }else{
     if(pageSwipe.index!==index){
       preview.setPage(project.pages[index]);
+      preloadPage(project.pages[index]);
       if(preview.w!==renderer.w||preview.h!==renderer.h)preview.resize(renderer.w,renderer.h);
       preview.draw(0,reduced.matches);
     }
@@ -123,7 +127,7 @@ function showDrag(dx,direction=dx<0?-1:1){
   }
   Object.assign(pageSwipe,{dx,index,edge,direction});
 }
-async function finishDrag(event){
+function finishDrag(event){
   if(pageSwipe?.id!==event.pointerId)return;
   const gesture=pageSwipe;
   const {dx,portal,axis}=gesture;
@@ -235,19 +239,53 @@ function resize(){
   draw();
 }
 function updatePageUI(){
-  end=page.route.length-1;
+  end=page.route?page.route.length-1:0;
   el('workTitle').textContent=project.title;
   document.title=project.title+' | AHAKO Manga';
   el('pageNumber').textContent=(pageIndex+1)+' / '+project.pages.length;
   el('view').setAttribute('aria-label',project.title+' '+page.title);
-  el('transcript').textContent=page.panels.flatMap(p=>[...p.bubbles.map(b=>b.text.replaceAll('\n','')),p.imageText]).filter(Boolean).join(' ');
+  el('transcript').textContent=(page.panels??[]).flatMap(p=>[...p.bubbles.map(b=>b.text.replaceAll('\n','')),p.imageText]).filter(Boolean).join(' ');
   el('previousPage').setAttribute('aria-label',pageIndex===0?'表紙に戻る':'前のページ');
   el('nextPage').setAttribute('aria-label',pageIndex===project.pages.length-1?'読了画面へ':'次のページ');
+}
+async function preloadPage(item){
+  const id=item?.pageImage;
+  if(!id||renderer.images.has(id)||pendingPages.has(id))return;
+  pendingPages.add(id);
+  const image=new Image();
+  try{
+    image.src=renderer.resources[id];
+    await image.decode();
+    if(nearbyPages.has(id))renderer.images.set(id,image);
+    renderer.unavailablePages.delete(id);
+  }catch{
+    renderer.unavailablePages.add(id);
+  }finally{
+    pendingPages.delete(id);
+  }
+  if(page===item){
+    renderer.refreshPage();
+    draw();
+  }
+  if(preview.page===item&&!previewCanvas.hidden){
+    preview.refreshPage();
+    preview.draw(0,reduced.matches);
+  }
+}
+function preloadNeighbors(){
+  const nearby=project.pages.slice(Math.max(0,pageIndex-1),pageIndex+2);
+  const previous=nearbyPages;
+  nearbyPages=new Set(nearby.map(item=>item.pageImage).filter(Boolean));
+  for(const id of previous){
+    if(!nearbyPages.has(id))renderer.images.delete(id);
+  }
+  for(const item of nearby)preloadPage(item);
 }
 function changePage(index,focus=true){
   if(!project.pages[index])return;
   pageIndex=index;
   page=project.pages[index];
+  preloadNeighbors();
   readPhase=0;
   renderer.setPage(page);
   updatePageUI();
@@ -289,6 +327,8 @@ async function start(event){
     await renderer.load();
     preview=new ImmersiveRender(previewCanvas,project);
     preview.images=renderer.images;
+    preview.unavailablePages=renderer.unavailablePages;
+    preloadNeighbors();
     renderer.setPage(page);
     el('author').textContent=event.data.author||'';
     updatePageUI();

@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=reading-6', root);
+  const reader = new URL('manga-reader/immersive.html?v=reading-7', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -14,7 +14,7 @@
       const url = new URL(path, source || location.href);
       const valid = source
         ? url.origin === directory.origin && url.pathname.startsWith(directory.pathname)
-          && !url.search && !url.hash && /^assets\/[a-z0-9_-]+\.webp$/i.test(path)
+          && !url.search && !url.hash && /^assets\/[a-z0-9_-]+\.(?:webp|jpe?g)$/i.test(path)
         : url.protocol === 'blob:' && url.origin === location.origin;
       if (!valid) throw new Error('漫画の画像が作品に含まれていません。');
       return [id, url.href];
@@ -65,7 +65,7 @@
     if (!manga || (source && !source.startsWith(workAssets.href))) return false;
     if (manga.version !== 1) throw new Error('この漫画の形式には対応していません。');
     const resources = resourcesFor(manga.resources, source);
-    const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=reading-6', root));
+    const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=reading-7', root));
     const previousTitle = document.title;
     const dialog = document.createElement('dialog');
     dialog.className = 'ahako-manga-dialog';
