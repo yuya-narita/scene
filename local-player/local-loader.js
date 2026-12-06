@@ -1337,9 +1337,24 @@ async function buildStoredZip(files){
       if(relayButton)relayButton.hidden=true;
       renderJourney(raw);
       // Validate/build first; revoke previous package only after the new package is ready.
-      const nextUrls=[];const previousUrls=assetUrls;assetUrls=[];
+      const previousUrls=assetUrls;assetUrls=[];
       let doc;
-      try{const map=buildAssetMap(files);doc=rewriteAssets(raw,map);await window.ScenePublicPlayer.loadDocument(doc,{sourceKey:sourceKey||`local:${file.name}:${file.size}:${file.lastModified||0}`});}
+      try{
+        const map=buildAssetMap(files);
+        doc=rewriteAssets(raw,map);
+        if(sourceMode==='file'&&window.AhakoMangaBridge){
+          const opened=await window.AhakoMangaBridge.open(doc,{
+            onClose(){revokeAssets();currentPackage=null;}
+          });
+          if(opened){
+            for(const url of previousUrls)URL.revokeObjectURL(url);
+            setStatus('');
+            finishAutoOpen();
+            return;
+          }
+        }
+        await window.ScenePublicPlayer.loadDocument(doc,{sourceKey:sourceKey||`local:${file.name}:${file.size}:${file.lastModified||0}`});
+      }
       catch(error){for(const u of assetUrls){try{URL.revokeObjectURL(u)}catch(_){}}assetUrls=previousUrls;throw error;}
       for(const u of previousUrls){try{URL.revokeObjectURL(u)}catch(_){}}
       launcher.hidden=true;const hasShelfReturn=showShelfReturnForSource();if(backButton)backButton.hidden=hasShelfReturn;setStatus('');finishAutoOpen();

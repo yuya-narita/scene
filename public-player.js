@@ -1404,6 +1404,10 @@
 
     const doc = hydratePublicAudio(await response.json());
     ScenePlayerCore.validate(doc);
+    if (window.AhakoMangaBridge && await window.AhakoMangaBridge.open(doc,{source:response.url})) {
+      document.documentElement.classList.remove('public-book-loading');
+      return;
+    }
     documentData = doc;
     rereadPreview=false;
     syncPublicPageVideos();

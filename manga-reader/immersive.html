@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>隣の席の世界征服 | AHAKO Manga</title><link rel="stylesheet" href="immersive.css"></head>
+<body>
+<header>
+  <button id="closeBook" type="button">本を閉じる</button>
+  <p id="workTitle">隣の席の世界征服</p>
+  <label class="motion"><input type="checkbox" id="reduced"> 動きを減らす</label>
+</header>
+<main>
+  <div class="stage" id="stage" aria-label="漫画ページと教室の空間">
+    <canvas id="view" aria-label="隣の席の世界征服　第1話"></canvas>
+    <button id="portal" aria-label="教室のコマに入る" hidden></button>
+    <span class="portal-cue" id="cue" hidden>教室の中に入る ↗</span>
+    <p id="loading" role="status">原稿を開いています…</p>
+  </div>
+  <div class="toolbar">
+    <div id="pageControls" class="buttons" hidden><button id="previousPage">前のページ</button><button id="enter" class="primary">教室の中に入る ↗</button><button id="larger" aria-pressed="false">ページを拡大</button><button id="nextPage">次のページ</button></div>
+    <div id="routeControls" class="route" hidden>
+      <div class="buttons"><button id="leave">ページへ戻る</button><button id="back" aria-label="ひとつ戻る">戻る</button><button id="next" class="primary" aria-label="ひとつ進む">進む</button><button id="auto" aria-pressed="false">自動再生</button></div>
+      <p class="swipe-hint">上へスワイプで進む · 下へスワイプで戻る</p><div class="timeline"><input type="range" id="scrub" min="0" max="9" step=".01" value="0" aria-label="カメラルートの位置"><output id="position"></output></div>
+    </div>
+  </div>
+</main>
+<footer><span>あ箱出版</span><span id="pageNumber"></span></footer>
+<details class="transcript">
+  <summary>ページの文字を読む</summary>
+  <p id="transcript"></p>
+</details>
+<script type="module" src="immersive.mjs"></script>
+</body></html>

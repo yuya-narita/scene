@@ -1,0 +1,587 @@
+{
+  "format": "scene-format",
+  "version": "1.0",
+  "language": "ja",
+  "title": "隣の席の世界征服",
+  "author": "あ箱出版",
+  "theme": "dark",
+  "metadata": {
+    "episode": "1",
+    "description": "ページ没入版の試し読み"
+  },
+  "cover": {
+    "src": "./bookstore/manga/works/window-seat/assets/page.webp",
+    "fit": "contain"
+  },
+  "scenes": [
+    {
+      "id": "window-seats-page-1",
+      "type": "text",
+      "text": "",
+      "presentation": {
+        "display": "solo",
+        "background": {
+          "src": "./bookstore/manga/works/window-seat/assets/page.webp",
+          "fit": "contain"
+        }
+      }
+    }
+  ],
+  "extensions": {
+    "ahakoManga": {
+      "version": 1,
+      "project": {
+        "format": "ahako-immersive",
+        "version": 1,
+        "title": "隣の席の世界征服",
+        "pages": [
+          {
+            "id": "window-seats",
+            "title": "第1話　隣の席の世界征服",
+            "width": 800,
+            "height": 1132,
+            "entrance": "boy",
+            "exit": "notebook",
+            "panelHeader": true,
+            "whiteSpace": true,
+            "panels": [
+              {
+                "id": "school",
+                "x": 15,
+                "y": 8,
+                "w": 770,
+                "h": 168,
+                "camera": {
+                  "x": -29,
+                  "y": 5,
+                  "z": -405,
+                  "aimX": 0,
+                  "aimY": -17,
+                  "aimZ": 780,
+                  "zoom": 0.88,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "bubbles": [],
+                "asset": "campus",
+                "overlay": "chapterLogo",
+                "focusY": 0.3
+              },
+              {
+                "id": "classroom",
+                "x": 15,
+                "y": 188,
+                "w": 770,
+                "h": 180,
+                "camera": {
+                  "x": -29,
+                  "y": 5,
+                  "z": -405,
+                  "aimX": 0,
+                  "aimY": -17,
+                  "aimZ": 780,
+                  "zoom": 0.88,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "bubbles": [
+                  {
+                    "x": 0.04,
+                    "y": 0.18,
+                    "text": "いつもの\n教室。",
+                    "size": 23,
+                    "padding": 12
+                  }
+                ],
+                "asset": "lecture",
+                "focusY": 0.73
+              },
+              {
+                "id": "boy",
+                "x": 15,
+                "y": 380,
+                "w": 770,
+                "h": 230,
+                "camera": {
+                  "x": -100,
+                  "y": -114,
+                  "z": -200,
+                  "aimX": -28,
+                  "aimY": -105,
+                  "aimZ": 780,
+                  "zoom": 1.02,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "bubbles": [
+                  {
+                    "x": 0.04,
+                    "y": 0.18,
+                    "text": "また何か\n書いとる",
+                    "size": 23,
+                    "padding": 12
+                  }
+                ],
+                "pose": "room"
+              },
+              {
+                "id": "reika",
+                "x": 15,
+                "y": 622,
+                "w": 770,
+                "h": 252,
+                "camera": {
+                  "x": 129,
+                  "y": -19,
+                  "z": -210,
+                  "aimX": 239,
+                  "aimY": -23,
+                  "aimZ": 780,
+                  "zoom": 1,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "bubbles": [
+                  {
+                    "x": 0.04,
+                    "y": 0.18,
+                    "text": "隣の席の\n月城レイカ。",
+                    "size": 23,
+                    "padding": 12
+                  }
+                ],
+                "pose": "view"
+              },
+              {
+                "id": "notebook",
+                "x": 305,
+                "y": 886,
+                "w": 480,
+                "h": 228,
+                "camera": {
+                  "x": 307,
+                  "y": 80,
+                  "z": 133,
+                  "aimX": 307,
+                  "aimY": 81,
+                  "aimZ": 780,
+                  "zoom": 1.02,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "bubbles": [],
+                "pose": "exit",
+                "imageText": "カリ……"
+              },
+              {
+                "id": "glance",
+                "x": 15,
+                "y": 886,
+                "w": 278,
+                "h": 228,
+                "camera": {
+                  "x": -145,
+                  "y": -148,
+                  "z": 109,
+                  "aimX": -145,
+                  "aimY": -148,
+                  "aimZ": 780,
+                  "zoom": 1.08,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "bubbles": [],
+                "pose": "view"
+              }
+            ],
+            "space": [
+              {
+                "asset": "windows",
+                "x": 0,
+                "y": 20,
+                "z": 1290,
+                "w": 4100,
+                "h": 2050,
+                "coverViewport": true
+              },
+              {
+                "asset": "campus",
+                "x": -220,
+                "y": -625,
+                "z": 1095,
+                "w": 1680,
+                "h": 560,
+                "coverViewport": true,
+                "coverDuring": [
+                  4.04,
+                  4.92
+                ],
+                "exhibit": true,
+                "unframed": true,
+                "visibleDuring": [
+                  3,
+                  4.45,
+                  5.12,
+                  6.2
+                ]
+              },
+              {
+                "asset": "chapterLogo",
+                "x": -344,
+                "y": -678,
+                "z": 960,
+                "w": 595,
+                "h": 198,
+                "exhibit": true,
+                "unframed": true,
+                "visibleDuring": [
+                  4,
+                  4.86,
+                  5.12,
+                  5.85
+                ]
+              },
+              {
+                "asset": "lecture",
+                "x": 104,
+                "y": -575,
+                "z": 1180,
+                "w": 1750,
+                "h": 984,
+                "exhibit": true,
+                "unframed": true,
+                "visibleDuring": [
+                  5.08,
+                  6,
+                  6.83,
+                  7.74
+                ]
+              },
+              {
+                "asset": "windows",
+                "x": 210,
+                "y": -112,
+                "z": 976,
+                "w": 2350,
+                "h": 1175,
+                "exhibit": true,
+                "unframed": true,
+                "visibleDuring": [
+                  6.45,
+                  8,
+                  11.25,
+                  12.9
+                ]
+              },
+              {
+                "asset": "sakuraThought",
+                "x": -131,
+                "y": -233,
+                "z": 241,
+                "w": 181,
+                "h": 98,
+                "order": 1,
+                "visibleDuring": [
+                  7.95,
+                  8.28,
+                  8.7,
+                  9.5
+                ]
+              },
+              {
+                "asset": "penSound",
+                "x": 351,
+                "y": 60,
+                "z": 356,
+                "w": 62,
+                "h": 20,
+                "order": 1,
+                "visibleDuring": [
+                  11.85,
+                  12.65,
+                  15.1,
+                  15.6
+                ],
+                "staticPanel": "notebook"
+              },
+              {
+                "asset": "reikaSeat",
+                "x": 172,
+                "y": 183,
+                "z": 365,
+                "w": 640,
+                "h": 853
+              },
+              {
+                "asset": "sakuraSeat",
+                "x": -219,
+                "y": 180,
+                "z": 248,
+                "w": 670,
+                "h": 893
+              }
+            ],
+            "route": [
+              {
+                "id": "A",
+                "label": "ページ全景",
+                "camera": {
+                  "x": -100,
+                  "y": -114,
+                  "z": -200,
+                  "aimX": -28,
+                  "aimY": -105,
+                  "aimZ": 780,
+                  "zoom": 1.02,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "B",
+                "label": "佐倉くんのコマへ",
+                "camera": {
+                  "x": -100,
+                  "y": -114,
+                  "z": -200,
+                  "aimX": -28,
+                  "aimY": -105,
+                  "aimZ": 780,
+                  "zoom": 1.02,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "C",
+                "label": "コマ枠を抜ける",
+                "camera": {
+                  "x": -82,
+                  "y": -85,
+                  "z": -249,
+                  "aimX": -25,
+                  "aimY": -81,
+                  "aimZ": 780,
+                  "zoom": 0.94,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "D",
+                "label": "白い空間の二人",
+                "camera": {
+                  "x": -37,
+                  "y": -44,
+                  "z": -320,
+                  "aimX": -17,
+                  "aimY": -40,
+                  "aimZ": 780,
+                  "zoom": 0.88,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "E",
+                "label": "桜の向こうの校舎",
+                "camera": {
+                  "x": -166,
+                  "y": -292,
+                  "z": -515,
+                  "aimX": -222,
+                  "aimY": -337,
+                  "aimZ": 780,
+                  "zoom": 0.73,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "ms": 950
+              },
+              {
+                "id": "F",
+                "label": "校舎に重なるタイトル",
+                "camera": {
+                  "x": -338,
+                  "y": -674,
+                  "z": -20,
+                  "aimX": -344,
+                  "aimY": -678,
+                  "aimZ": 780,
+                  "zoom": 1.03,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "hold": 620
+              },
+              {
+                "id": "G",
+                "label": "教室へ",
+                "camera": {
+                  "x": 9,
+                  "y": -498,
+                  "z": -174,
+                  "aimX": 99,
+                  "aimY": -581,
+                  "aimZ": 780,
+                  "zoom": 0.88,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "H",
+                "label": "窓辺が重なる",
+                "camera": {
+                  "x": 28,
+                  "y": -263,
+                  "z": -248,
+                  "aimX": 154,
+                  "aimY": -311,
+                  "aimZ": 780,
+                  "zoom": 0.9,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "I",
+                "label": "佐倉くんの視線へ",
+                "camera": {
+                  "x": -55,
+                  "y": -55,
+                  "z": -354,
+                  "aimX": -35,
+                  "aimY": -45,
+                  "aimZ": 780,
+                  "zoom": 0.9,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "I2",
+                "label": "肩越しに見えるレイカ",
+                "camera": {
+                  "x": 30,
+                  "y": -45,
+                  "z": -240,
+                  "aimX": 108,
+                  "aimY": -54,
+                  "aimZ": 780,
+                  "zoom": 0.94,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "ms": 1600
+              },
+              {
+                "id": "I3",
+                "label": "桜を背にした月城レイカ",
+                "camera": {
+                  "x": 129,
+                  "y": -19,
+                  "z": -210,
+                  "aimX": 239,
+                  "aimY": -23,
+                  "aimZ": 780,
+                  "zoom": 1,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "hold": 450
+              },
+              {
+                "id": "I4",
+                "label": "ノートを書く手",
+                "camera": {
+                  "x": 218,
+                  "y": 24,
+                  "z": -102,
+                  "aimX": 275,
+                  "aimY": 52,
+                  "aimZ": 780,
+                  "zoom": 1.07,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "I5",
+                "label": "ノートへ寄る",
+                "camera": {
+                  "x": 279,
+                  "y": 65,
+                  "z": 70,
+                  "aimX": 329,
+                  "aimY": 95,
+                  "aimZ": 780,
+                  "zoom": 1.12,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "J",
+                "label": "ペン先",
+                "camera": {
+                  "x": 307,
+                  "y": 80,
+                  "z": 133,
+                  "aimX": 307,
+                  "aimY": 81,
+                  "aimZ": 780,
+                  "zoom": 1.02,
+                  "roll": 0,
+                  "fov": 63
+                },
+                "hold": 450
+              },
+              {
+                "id": "K",
+                "label": "コマ枠を抜ける",
+                "camera": {
+                  "x": 307,
+                  "y": 80,
+                  "z": 133,
+                  "aimX": 307,
+                  "aimY": 81,
+                  "aimZ": 780,
+                  "zoom": 1.02,
+                  "roll": 0,
+                  "fov": 63
+                }
+              },
+              {
+                "id": "L",
+                "label": "元のページ",
+                "camera": {
+                  "x": 307,
+                  "y": 80,
+                  "z": 133,
+                  "aimX": 307,
+                  "aimY": 81,
+                  "aimZ": 780,
+                  "zoom": 1.02,
+                  "roll": 0,
+                  "fov": 63
+                }
+              }
+            ],
+            "narration": []
+          }
+        ]
+      },
+      "resources": {
+        "windows": "assets/windows.webp",
+        "campus": "assets/campus.webp",
+        "chapterLogo": "assets/chapterLogo.webp",
+        "lecture": "assets/lecture.webp",
+        "sakuraThought": "assets/sakuraThought.webp",
+        "penSound": "assets/penSound.webp",
+        "reikaSeat": "assets/reikaSeat.webp",
+        "sakuraSeat": "assets/sakuraSeat.webp"
+      }
+    }
+  }
+}
