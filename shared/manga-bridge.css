@@ -8,7 +8,13 @@
   padding: 0;
   margin: 0;
   border: 0;
-  background: #151819;
+  overflow: hidden;
+  background: #07080b;
+}
+.ahako-manga-dialog > :is(iframe, .public-intro, .public-ending) {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 .ahako-manga-dialog iframe {
   display: block;
@@ -16,30 +22,32 @@
   height: 100%;
   border: 0;
 }
+.ahako-manga-dialog.manga-turning > .manga-outgoing {
+  z-index: 2;
+  box-shadow: 0 0 22px #0007;
+}
+.ahako-manga-dialog.manga-edge-to-ending { background: var(--public-bg); }
+.ahako-manga-dialog.manga-turning .manga-book-close { visibility: hidden; }
 
 .ahako-manga-dialog .public-intro,
 .ahako-manga-dialog .public-ending { touch-action: pan-y pinch-zoom; }
 .ahako-manga-dialog .public-intro.has-manga-cover .public-intro-cover { background-size: contain; }
 .ahako-manga-dialog .has-manga-cover .public-intro-cover-dim,
 .ahako-manga-dialog .has-manga-cover .public-intro-copy { visibility: hidden; }
+.ahako-manga-dialog .public-intro .public-intro-actions {
+  flex-direction: column;
+  gap: 6px;
+}
 .ahako-manga-dialog .manga-cover-hint {
   margin: 4px auto 0;
   font-size: 12px;
   padding: 3px 8px;
   border-radius: 3px;
-  color: #fff;
-  background: #141616d9;
+  color: #e7e7e7;
+  background: #07080baa;
 }
-.ahako-manga-dialog .public-ending-box { --ending-delay: 160ms; }
-.ahako-manga-dialog .public-reread { transition-delay: 240ms; }
+.ahako-manga-dialog .public-ending-box { --ending-delay: 650ms; }
 .ahako-manga-dialog .manga-book-close {
-  position: fixed;
-  top: max(10px,env(safe-area-inset-top));
-  left: max(10px,env(safe-area-inset-left));
-  z-index: 110;
-  width: auto;
-  padding: 8px 14px;
-  font-size: 12px;
-  background: #141616e8;
-  color: #fff;
+  position: absolute;
+  cursor: pointer;
 }

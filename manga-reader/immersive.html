@@ -4,33 +4,40 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>あ箱 漫画 Player</title>
-<link rel="stylesheet" href="immersive.css?v=reading-4">
+<link rel="stylesheet" href="../scene-player-core.css?v=20261109-card-frame-v8-delay-reveal1">
+<link rel="stylesheet" href="immersive.css?v=reading-5">
 </head>
-<body>
-<header>
-  <button id="closeBook" type="button">本を閉じる</button>
-  <p id="workTitle"></p>
+<body class="sp-core">
+<header class="sp-header">
+  <button id="closeBook" class="sp-button sp-prev" type="button" aria-label="表紙に戻る">‹</button>
+  <div class="sp-meta">
+    <span id="author" class="sp-author"></span>
+    <span id="workTitle" class="sp-title"></span>
+  </div>
+  <button id="larger" class="sp-button sp-restart" type="button" aria-label="ページを拡大" aria-pressed="false" hidden>＋</button>
+</header>
+<main>
+  <div class="stage" id="stage" aria-label="漫画ページと教室の空間">
+    <canvas id="pageBehind" aria-hidden="true" hidden></canvas>
+    <div id="pageSurface">
+      <canvas id="view" aria-label="漫画ページ" aria-describedby="transcript"></canvas>
+      <button id="portal" type="button" aria-label="教室のコマに入る" hidden></button>
+      <span class="portal-cue" id="cue" hidden>中に入る ↗</span>
+    </div>
+    <p id="loading" role="status">原稿を開いています…</p>
+  </div>
   <nav id="pageControls" aria-label="ページ送り" hidden>
     <button id="nextPage" type="button" aria-label="次のページ">‹</button>
     <output id="pageNumber" aria-live="polite"></output>
     <button id="previousPage" type="button" aria-label="前のページ">›</button>
+    <button id="fullScreen" type="button" aria-label="全画面表示" aria-pressed="false" hidden>⛶</button>
   </nav>
-  <button id="larger" class="icon" type="button" aria-label="ページを拡大" aria-pressed="false" hidden>＋</button>
-  <button id="fullScreen" class="icon" type="button" aria-label="全画面表示" aria-pressed="false" hidden>⛶</button>
-</header>
-<main>
-  <div class="stage" id="stage" aria-label="漫画ページと教室の空間">
-    <canvas id="view" aria-label="漫画ページ" aria-describedby="transcript"></canvas>
-    <button id="portal" type="button" aria-label="教室のコマに入る" hidden></button>
-    <span class="portal-cue" id="cue" hidden>中に入る ↗</span>
-    <p id="loading" role="status">原稿を開いています…</p>
-  </div>
-  <div id="routeControls" class="route" hidden>
-    <div class="buttons"><button id="leave" type="button">ページへ戻る</button><button id="back" type="button" aria-label="ひとつ戻る">‹</button><button id="next" type="button" aria-label="ひとつ進む">›</button><button id="auto" type="button" aria-pressed="false">自動再生</button></div>
-    <div class="timeline"><input type="range" id="scrub" min="0" max="9" step=".01" value="0" aria-label="カメラルートの位置"><output id="position"></output></div>
-  </div>
+  <footer id="routeControls" class="sp-footer" hidden>
+    <button id="tap" class="sp-tap-hint" type="button" aria-label="カメラを進める">TAP</button>
+    <button id="auto" class="sp-auto" type="button" aria-label="カメラの自動再生" aria-pressed="false">AUTO</button>
+  </footer>
 </main>
 <p id="transcript" class="sr-only"></p>
-<script type="module" src="immersive.mjs?v=reading-4"></script>
+<script type="module" src="immersive.mjs?v=reading-5"></script>
 </body>
 </html>
