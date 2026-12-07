@@ -184,6 +184,11 @@ let ahakoYoutubeSession541a = null;
   let endingQuickTarget='center';
   let coverImageUrl = '';
   let coverImageFileName = '';
+  let pendingCoverFit;
+  function currentCoverFit(){
+    const doc=workingDocument;
+    return pendingCoverFit || doc?.cover?.imageFit || (doc?.extensions?.ahakoManga?'contain':doc?.cover?.fit==='contain'?'contain':'cover');
+  }
   let coverPositionX = 50;
   let coverPositionY = 50;
   let coverPositionBeforeEdit = {x:50,y:50};
@@ -1621,6 +1626,7 @@ let ahakoYoutubeSession541a = null;
       if(!item?.blob)continue;
       const url=URL.createObjectURL(item.blob);map.set(item.url,url);registerAsset(url,item.blob,item.name||'asset');
     }
+    pendingCoverFit=undefined;
     workingDocument=row.document?replaceAssetRefs(clone(row.document),map):null;
     coverStartMode=workingDocument?.cover?.startMode==='comic'?'comic':'scene';
     coverStartTrigger=normalizeCoverStartTrigger(workingDocument?.cover?.startTrigger);
@@ -2161,7 +2167,7 @@ let ahakoYoutubeSession541a = null;
   async function startNewDraft(){
     requestPersistentDraftStorage();
     if(!await prepareWorkReplacement())return false;
-    workingDocument=null;coverStartMode='scene';coverStartTrigger='tap';relayEnabled=true;refreshRelayPolicyUI();if(ownCopyEnabledInput){ownCopyEnabledInput.checked=true;ownCopyEnabledInput.disabled=true;}if(commerceModeFree)commerceModeFree.checked=true;if(commerceModePurchase)commerceModePurchase.checked=false;if(commerceModeLocked)commerceModeLocked.checked=false;if(commerceSupportEnabled)commerceSupportEnabled.checked=false;if(commerceAmountInput)commerceAmountInput.value='100';renderCommercePriceUI();easySourceDirty=true;protectedResplitPending=false;selectedSceneIndex=0;autoRecProgress={nextIndex:0,recordedCount:0};
+    workingDocument=null;pendingCoverFit=undefined;coverStartMode='scene';coverStartTrigger='tap';relayEnabled=true;refreshRelayPolicyUI();if(ownCopyEnabledInput){ownCopyEnabledInput.checked=true;ownCopyEnabledInput.disabled=true;}if(commerceModeFree)commerceModeFree.checked=true;if(commerceModePurchase)commerceModePurchase.checked=false;if(commerceModeLocked)commerceModeLocked.checked=false;if(commerceSupportEnabled)commerceSupportEnabled.checked=false;if(commerceAmountInput)commerceAmountInput.value='100';renderCommercePriceUI();easySourceDirty=true;protectedResplitPending=false;selectedSceneIndex=0;autoRecProgress={nextIndex:0,recordedCount:0};
     if(commerceFirstRead)commerceFirstRead.checked=false;
     await clearWorkingDraftCache();
     currentDraftId=createDraftId();localStorage.setItem(DRAFT_LAST_KEY,currentDraftId);
@@ -2350,7 +2356,7 @@ let ahakoYoutubeSession541a = null;
       if(/^blob:/i.test(url)){try{URL.revokeObjectURL(url);}catch(_){}}
       assetRegistry.delete(url);
     });
-    workingDocument=null;
+    workingDocument=null;pendingCoverFit=undefined;
     coverImageUrl='';coverImageFileName='';coverLogoUrl='';coverLogoFileName='';cinemaBackgroundUrl='';
     const backgroundPreview=$('#cinemaBackgroundPreview');
     if(backgroundPreview){backgroundPreview.style.backgroundImage='';backgroundPreview.hidden=true;}
@@ -3073,7 +3079,7 @@ let ahakoYoutubeSession541a = null;
     const bg=coverPreview.querySelector('.cover-preview-bg');
     if(bg){
       bg.style.backgroundImage=coverImageUrl ? `url("${coverImageUrl}")` : 'none';
-      bg.style.backgroundSize='cover';
+      bg.style.backgroundSize=currentCoverFit();
       bg.style.backgroundPosition=coverPositionCss(studioPreviewDevice);
     }
     coverPreview.classList.toggle('has-image',Boolean(coverImageUrl));
@@ -3209,8 +3215,8 @@ let ahakoYoutubeSession541a = null;
     if(coverPath){
       manifest.cover={
         image:coverPath,
-        fit:'cover',
-        position:'center'
+        fit:doc.cover?.fit||'cover',
+        position:doc.cover?.position||'center'
       };
     }
     return manifest;
@@ -3456,7 +3462,7 @@ let ahakoYoutubeSession541a = null;
       studio:{ commerceDraft:{ schemaVersion:'1', mode:commerceModeLocked?.checked?'locked':(commerceModePurchase?.checked?'purchase':(commerceSupportEnabled?.checked?'reader_price':'copy')), currency:'JPY', ...((commerceModePurchase?.checked||commerceModeLocked?.checked)?{amount:Math.floor(Number(commerceAmountInput?.value||100))}:{amount:100}), ...(commerceModeLocked?.checked?{lockScene:Math.max(2,Math.floor(Number(commerceLockSceneInput?.value||2)))}:{}) } },
       cover:{
         startMode:coverStartMode==='comic'?'comic':'scene',startTrigger:coverStartTrigger,
-        ...(coverImageUrl?{src:coverImageUrl,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),
+        ...(coverImageUrl?{src:coverImageUrl,fit:currentCoverFit(),imageFit:currentCoverFit(),position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),
         ...(coverLogoUrl?{logo:{src:coverLogoUrl,_editorFileName:coverLogoFileName}}:{}),
         fontFamily:coverFontFamily,
         ...(workingDocument?.cover?.backgroundVideo?.src?{backgroundVideo:clone(workingDocument.cover.backgroundVideo)}:{}),
@@ -3926,7 +3932,7 @@ let ahakoYoutubeSession541a = null;
     const preservedCoverDraw=workingDocument.cover?.draw;
     const preservedCoverStyles=clone(workingDocument.cover?.styles||{});
     const preservedCoverVisibility=clone(workingDocument.cover?.visibility||{});
-    workingDocument.cover={...(workingDocument.cover?.backgroundVideo?.src?{backgroundVideo:clone(workingDocument.cover.backgroundVideo)}:{}),...(preservedCoverDraw?{draw:preservedCoverDraw}:{}),...(coverImageUrl?{src:coverImageUrl,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),...(coverLogoUrl?{logo:{src:coverLogoUrl,_editorFileName:coverLogoFileName}}:{}),fontFamily:coverFontFamily,startMode:coverStartMode==='comic'?'comic':'scene',startTrigger:coverStartTrigger,...(Object.keys(preservedCoverStyles).length?{styles:preservedCoverStyles}:{}),...(Object.keys(preservedCoverVisibility).length?{visibility:preservedCoverVisibility}:{})};
+    workingDocument.cover={...(workingDocument.cover?.backgroundVideo?.src?{backgroundVideo:clone(workingDocument.cover.backgroundVideo)}:{}),...(preservedCoverDraw?{draw:preservedCoverDraw}:{}),...(coverImageUrl?{src:coverImageUrl,fit:currentCoverFit(),imageFit:currentCoverFit(),position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),...(coverLogoUrl?{logo:{src:coverLogoUrl,_editorFileName:coverLogoFileName}}:{}),fontFamily:coverFontFamily,startMode:coverStartMode==='comic'?'comic':'scene',startTrigger:coverStartTrigger,...(Object.keys(preservedCoverStyles).length?{styles:preservedCoverStyles}:{}),...(Object.keys(preservedCoverVisibility).length?{visibility:preservedCoverVisibility}:{})};
     workingDocument.ending=endingFromEasy();
   }
 
@@ -5268,7 +5274,7 @@ async function makeStoreZip(entries,onProgress=null){
         title:packaged.title||'Untitled', author:packaged.author||'',
         language:packaged.language||'und', entry:'scene.json'
       };
-      if(coverPath)manifest.cover={image:coverPath,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
+      if(coverPath)manifest.cover={image:coverPath,fit:packaged.cover?.fit||'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
     }
 
     entries.unshift(
@@ -5723,7 +5729,7 @@ async function makeStoreZip(entries,onProgress=null){
         coverImageFileName=manifest.cover.image.split('/').pop()||'cover';
         coverImageUrl=materializePackageAsset(entries,assetsByPath,manifest.cover.image,coverImageFileName);
         setCoverPositionFromValue(manifest?.cover?.position||'center center',manifest?.cover?.positions);
-        doc.cover={src:coverImageUrl,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
+        doc.cover={src:coverImageUrl,fit:currentCoverFit(),imageFit:currentCoverFit(),position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
         updateCoverPreview();
       } else {
         coverImageUrl=''; coverImageFileName=''; setCoverPositionFromValue('center center'); updateCoverPreview();
@@ -5801,6 +5807,7 @@ async function makeStoreZip(entries,onProgress=null){
     el.textContent=message||''; el.classList.toggle('is-error',Boolean(error));
   }
   function restoreEasyStateFromDocument(doc){
+    pendingCoverFit=undefined;
     coverStartMode=doc?.cover?.startMode==='comic'?'comic':'scene';
     coverStartTrigger=normalizeCoverStartTrigger(doc?.cover?.startTrigger);
     relayEnabled=relayPolicyEnabled(doc);
@@ -9692,7 +9699,7 @@ async function makeStoreZip(entries,onProgress=null){
       // authors never have to leave/re-enter the cover to see a selected image.
       if(player?.els?.coverBg){
         player.els.coverBg.style.backgroundImage=`url(\"${coverImageUrl.replace(/\"/g,'\\\"')}\")`;
-        player.els.coverBg.style.backgroundSize='cover';
+        player.els.coverBg.style.backgroundSize=currentCoverFit();
         player.els.coverBg.style.backgroundPosition=coverPositionCss(studioPreviewDevice);
       }
       syncEasyPublishButton();scheduleDraftSave(80);
@@ -9953,6 +9960,7 @@ async function makeStoreZip(entries,onProgress=null){
   }
   function renderCoverPositionStage(){
     if(!coverPositionStage)return;
+    document.getElementById('coverFitField').style.display=positionEditorMode==='cover'?'block':'none';
     const src=activePositionEditorImage();
     const videoMode=positionEditorMode==='background' && sceneBackgroundPositionContext?.sourceVideo;
     if(videoMode){
@@ -9962,8 +9970,10 @@ async function makeStoreZip(entries,onProgress=null){
     }
     coverPositionStage.style.backgroundImage=src?`url("${src}")`:'none';
     coverPositionStage.style.backgroundPosition=positionPairCss({x:coverPositionX,y:coverPositionY});
-    if(positionEditorMode==='background')coverPositionStage.style.backgroundSize=sceneBackgroundPositionContext?.background?.fit||sceneBackgroundPositionContext?.sourceFit||'cover';
+    if(positionEditorMode==='cover')coverPositionStage.style.backgroundSize=document.getElementById('coverFit').value;
+    else coverPositionStage.style.backgroundSize=sceneBackgroundPositionContext?.background?.fit||sceneBackgroundPositionContext?.sourceFit||'cover';
   }
+  document.getElementById('coverFit').addEventListener('change',renderCoverPositionStage);
   function storeActiveCoverPosition(){
     if(positionEditorMode==='cover')coverPositions[coverPositionDevice]={x:coverPositionX,y:coverPositionY};
   }
@@ -9998,6 +10008,7 @@ async function makeStoreZip(entries,onProgress=null){
   function openCoverPositionEditor(){
     if(!coverPositionDialog||!coverImageUrl)return;
     restoreCoverPositionDialog();
+    document.getElementById('coverFit').value=currentCoverFit();
     positionEditorMode='cover';
     sceneBackgroundPositionContext=null;
     coverPositionBeforeEdit={x:coverPositionX,y:coverPositionY,positions:clone(coverPositions)};
@@ -10162,7 +10173,7 @@ async function makeStoreZip(entries,onProgress=null){
       return;
     }
 
-    if(save)storeActiveCoverPosition();
+    if(save){pendingCoverFit=document.getElementById('coverFit').value;storeActiveCoverPosition();}
     else{
       if(coverPositionBeforeEdit.positions)coverPositions=clone(coverPositionBeforeEdit.positions);
       coverPositionX=coverPositionBeforeEdit.x;coverPositionY=coverPositionBeforeEdit.y;
@@ -10183,7 +10194,7 @@ async function makeStoreZip(entries,onProgress=null){
     // Cover position edits must be visible on the real Live Preview immediately.
     if(player?.els?.coverBg){
       player.els.coverBg.style.backgroundImage=coverImageUrl?`url(\"${coverImageUrl.replace(/\"/g,'\\\"')}\")`:'none';
-      player.els.coverBg.style.backgroundSize='cover';
+      player.els.coverBg.style.backgroundSize=currentCoverFit();
       player.els.coverBg.style.backgroundPosition=coverPositionCss(studioPreviewDevice);
     }
     if(save)scheduleDraftSave(80);
