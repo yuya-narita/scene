@@ -160,6 +160,8 @@ function finishDrag(event){
 async function settlePage({dx,index,edge,direction},commit){
   settling=true;
   if(edge){
+    // Invoke the outer audio synchronously before postMessage/animation.
+    if(edge==='ending'&&commit){try{window.ahakoStartEndingFromGesture?.();}catch{}}
     send('ahako-manga-edge-settle',{edge,commit});
     return;
   }

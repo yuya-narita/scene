@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-studio-1', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-ending-ios-2', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -49,41 +49,35 @@
       audio.volume=Math.max(0,Math.min(1,Number.isFinite(Number(cmd.volume))?Number(cmd.volume):1));
       items.push({audio,cmd,primed:false,priming:false});
     }
-    let active=false,disposed=false,epoch=0,button=null;
-    function prime(){
-      if(active||disposed)return;
-      for(const item of items){
-        if(item.primed||item.priming)continue;
-        const a=item.audio;item.priming=true;a.muted=true;
-        const token=epoch;
-        Promise.resolve(a.play()).then(()=>{
-          if(disposed||active||token!==epoch)return;
-          a.pause();try{a.currentTime=0;}catch{}item.primed=true;
-        }).catch(()=>{}).finally(()=>{item.priming=false;if(!active)a.muted=false;});
-      }
-    }
+    let active=false,disposed=false,epoch=0,button=null,screenTarget=null;
+    // Do not attempt a muted play/pause unlock: iOS may permit muted playback
+    // without granting subsequent audible playback. Start on the final gesture.
+    function prime(){ /* audio elements are already prepared with preload */ }
     function stop(){
-      active=false;epoch++;button?.remove();button=null;
-      for(const {audio:a} of items){a.pause();a.muted=false;try{a.currentTime=0;}catch{}}
+      active=false;epoch++;button?.remove();button=null;screenTarget=null;
+      for(const item of items){const a=item.audio;item.blocked=false;a.pause();a.muted=false;try{a.currentTime=0;}catch{}}
     }
     function play(screen){
-      if(active||disposed||!items.length)return;
-      active=true;const token=++epoch;
-      function retry(item){
-        const a=item.audio;a.muted=false;
-        try{a.currentTime=Math.max(0,Number(item.cmd.startAt)||0);}catch{}
-        return Promise.resolve(a.play()).then(()=>{item.blocked=false;}).catch(()=>{if(active&&token===epoch)item.blocked=true;});
-      }
+      if(disposed||!items.length)return;
+      if(screen)screenTarget=screen;
       function offer(){
-        if(!active||token!==epoch||!items.some(i=>i.blocked))return;
+        if(!active||!screenTarget||!items.some(i=>i.blocked))return;
         if(!button){
           button=document.createElement('button');button.type='button';button.textContent='♪ エンディング曲を再生';
-          button.style.cssText='position:absolute;top:16px;right:16px;z-index:20;padding:10px 14px;border-radius:20px;background:#222;color:#fff;border:1px solid #aaa;';
-          button.onclick=()=>{Promise.all(items.filter(i=>i.blocked).map(retry)).then(()=>{if(!items.some(i=>i.blocked)){button?.remove();button=null;}});};
-          screen.append(button);
+          button.style.cssText='position:absolute;top:16px;right:16px;z-index:100;padding:10px 14px;border-radius:20px;background:#222;color:#fff;border:1px solid #aaa;pointer-events:auto;';
+          button.onclick=()=>{const token=epoch;Promise.all(items.filter(i=>i.blocked).map(i=>retry(i,token))).then(()=>{if(active&&token===epoch&&!items.some(i=>i.blocked)){button?.remove();button=null;}});};
+          screenTarget.append(button);
         }
       }
-      Promise.all(items.map(retry)).then(offer);
+      function retry(item,token){
+        const a=item.audio;a.muted=false;
+        try{a.currentTime=Math.max(0,Number(item.cmd.startAt)||0);}catch{}
+        let result;try{result=a.play();}catch{if(active&&token===epoch)item.blocked=true;return Promise.resolve();}
+        return Promise.resolve(result).then(()=>{if(active&&token===epoch)item.blocked=false;}).catch(()=>{if(active&&token===epoch)item.blocked=true;});
+      }
+      if(active){offer();return;}
+      active=true;const token=++epoch;
+      Promise.all(items.map(i=>retry(i,token))).then(()=>{if(active&&token===epoch)offer();});
     }
     function dispose(){stop();disposed=true;for(const {audio:a} of items){a.removeAttribute('src');a.load();}}
     endingSession={source:doc?.ending,prime,play,stop,dispose};
@@ -302,8 +296,12 @@
       window.addEventListener('message', receive);
       dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
       frame.addEventListener('load',()=>{
-        // Same-origin iframe gestures also provide an opportunity to unlock media.
-        try{frame.contentDocument?.addEventListener('pointerdown',()=>endingSound?.prime(),{capture:true});}catch{}
+        // Synchronous same-origin callback: preserve the final tap/swipe activation.
+        try{
+          frame.contentWindow.ahakoStartEndingFromGesture=()=>{
+            if(opened&&screen==='page'&&!settling&&endingSound)endingSound.play(null);
+          };
+        }catch{}
       });
       frame.src = reader.href;
       onTap(screens.hint,()=>{
