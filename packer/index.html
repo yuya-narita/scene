@@ -1,0 +1,9 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AHAKO Packer</title><link rel="stylesheet" href="style.css">
+<main><header><small>あ箱出版</small><h1>AHAKO Packer</h1></header>
+<fieldset id="editor"><label id="drop">漫画原稿を選択・ドロップ<input id="files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.zip,.cbz,.scene"><small>画像・ZIP・CBZ・Packerの.scene</small></label>
+<section><label>作品名<input id="title" maxlength="200" placeholder="作品タイトル"></label><label>作者名<input id="author" maxlength="120"></label><label>読み方向<select id="direction"><option value="rtl">右開き</option><option value="ltr">左開き</option></select></label></section>
+<h2>本文 <small id="count"></small></h2><div id="pages"></div>
+<footer><button id="preview" disabled>Playerで確認</button><button id="save" disabled>.sceneを保存</button></footer></fieldset>
+<p id="status" role="status"></p><input id="replace" type="file" hidden accept=".jpg,.jpeg,.png,.webp"></main>
+<dialog id="reader"><button id="close">編集に戻る</button><iframe title="Local Player"></iframe></dialog>
+<script type="module" src="app.mjs"></script></html>

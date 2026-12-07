@@ -5046,6 +5046,10 @@ async function makeStoreZip(entries,onProgress=null){
   }
 
   function walkAssetRefs(doc,callback){
+    const resources=doc?.extensions?.ahakoManga?.resources;
+    for(const [key,src] of Object.entries(resources||{})){
+      callback({kind:'manga',sceneIndex:-1,holder:resources,key,src,fileName:assetRegistry.get(src)?.name||''});
+    }
     const cover=doc?.cover;
     for(const page of ['cover','ending']){const video=doc?.[page]?.backgroundVideo;if(video?.src)callback({kind:page+'Video',sceneIndex:-1,holder:video,key:'src',src:video.src,fileName:video._editorFileName||'background.mp4'});}
     const endingImage=doc?.ending?.image;
@@ -5240,7 +5244,7 @@ async function makeStoreZip(entries,onProgress=null){
         bySource.set(source,assetPath);
       }
       ref.holder[ref.key]=assetPath;
-      ref.holder._editorFileName=
+      if(ref.kind!=='manga')ref.holder._editorFileName=
         ref.fileName ||
         assetRegistry.get(source)?.name ||
         assetNameFromUrl(source,ref.kind) ||
@@ -5595,7 +5599,7 @@ async function makeStoreZip(entries,onProgress=null){
     }finally{sceneExportBusy=false;}
   }
 
-  async function importScenePackage(file,{fileHandle=null,recentId="",preserveDrafts=false}={}){
+  async function importScenePackage(file,{fileHandle=null,recentId="",preserveDrafts=false,mangaSettings=false}={}){
     try{
       const entries=await readZipEntries(file);
       const sceneBytes=entries.get('scene.json') || [...entries.entries()].find(([name])=>/\.scene\.json$/i.test(name))?.[1];
@@ -5624,6 +5628,32 @@ async function makeStoreZip(entries,onProgress=null){
         return;
       }
 
+      if(parsed?.extensions?.ahakoManga && !mangaSettings){
+        entries.clear();
+        const dialog=document.querySelector('#mangaPreviewDialog');
+        const frame=document.createElement('iframe');
+        frame.title='あ箱 漫画Player';
+        frame.allowFullscreen=true;
+        frame.addEventListener('load',()=>{
+          const input=frame.contentDocument.getElementById('localFileInput');
+          if(!input)return;
+          const transfer=new DataTransfer();
+          transfer.items.add(file);
+          input.files=transfer.files;
+          input.dispatchEvent(new Event('change',{bubbles:true}));
+        },{once:true});
+        frame.src='../local-player/';
+        const settings=dialog.querySelector('[data-manga-settings]');
+        settings.onclick=()=>{
+          dialog.close();
+          importScenePackage(file,{fileHandle,recentId,preserveDrafts,mangaSettings:true});
+        };
+        dialog.append(frame);
+        dialog.addEventListener('close',()=>frame.remove(),{once:true});
+        dialog.showModal();
+        return;
+      }
+
       const studioStateBytes=entries.get('studio-state.json');
       let studioState=null;
       if(studioStateBytes){
@@ -5633,7 +5663,19 @@ async function makeStoreZip(entries,onProgress=null){
           console.warn('Studio state could not be restored',error);
         }
       }
+      if(mangaSettings && parsed.theme==null)parsed.theme='dark';
       const doc=validateSceneFormatV1(parsed);
+      if(mangaSettings){
+        const manga=doc.extensions.ahakoManga;
+        const {parseImmersive,immersiveAssetIds}=await import('../manga-reader/immersive-project.mjs?v=packer-1');
+        const project=parseImmersive(JSON.stringify(manga.project));
+        const ids=new Set([...immersiveAssetIds(project),...project.pages.map(p=>p.pageImage).filter(Boolean)]);
+        if([...ids].some(id=>!entries.has(manga.resources?.[id])))throw Error('漫画の素材が不足しています');
+        if(doc.scenes.length!==project.pages.length){
+          doc.scenes=project.pages.map((p,i)=>({id:'page-'+(i+1),type:'text',text:'',
+            presentation:{display:'solo',background:{src:manga.resources[p.pageImage]||doc.scenes[i]?.presentation?.background?.src||doc.cover?.src,fit:'contain'}}}));
+        }
+      }
       if(manifest){
         doc.metadata ||= {};
         doc.metadata.subtitle=manifest.subtitle||doc.metadata.subtitle||'';
@@ -5657,7 +5699,7 @@ async function makeStoreZip(entries,onProgress=null){
         const url=materializePackageAsset(entries,assetsByPath,path,name);
         if(!url)continue;
         ref.holder[ref.key]=url;
-        ref.holder._editorFileName=name;
+        if(ref.kind!=='manga')ref.holder._editorFileName=name;
         restored++;
       }
 
@@ -5701,7 +5743,9 @@ async function makeStoreZip(entries,onProgress=null){
       // never be reported as a broken Scene Package after the document/assets
       // have already been restored successfully.
       try{
-        openPlayer({from:'easy',startAt:selectedSceneIndex});
+        if(mangaSettings){
+          setProjectIoStatus('漫画の出版設定を開きました。作品情報と販売設定を確認して「公開」を押してください。');
+        }else openPlayer({from:'easy',startAt:selectedSceneIndex});
       }catch(playerError){
         console.error('Scene Package imported, but Live Studio startup failed',playerError);
         setProjectIoStatus(
@@ -7401,6 +7445,7 @@ async function makeStoreZip(entries,onProgress=null){
   }
   async function prepareDocumentForPublish(sceneDocument,structural=new Map()){
     const hosted=stripPrivateMasterIdentity(sceneDocument);
+    if(hosted.extensions?.ahakoManga)hosted.extensions.ahakoManga.project.title=hosted.title;
     for(const {r,d} of structural.values())applyStructuralPositions(hosted,r,d);
     const cache=new Map();
     const videoUploads=new Map();
@@ -7481,6 +7526,10 @@ async function makeStoreZip(entries,onProgress=null){
 
       // Hosting v3 master identity: local assets become permanent Worker URLs,
       // while ownerKey stays only inside the author's .scene.
+      if(sourceDocument.extensions?.ahakoManga){
+        const response=await fetchWithTimeout(SCENE_STUDIO_API_BASE+'/manga/status',{cache:'no-store'});
+        if(!response.ok || (await response.json()).mangaPublishing!==1)throw Error('漫画出版対応のWorkerに更新してください。');
+      }
       await optimizeBeforePublish(sourceDocument);
       const structural=await prepareStructuralDeliveries(sourceDocument);
       const hostedDocument=await prepareDocumentForPublish(sourceDocument,structural);

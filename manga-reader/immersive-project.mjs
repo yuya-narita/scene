@@ -48,15 +48,15 @@ export function parseImmersive(data){
     &&(v.scale==null||v.scale>=.1&&v.scale<=4)&&(v.opacity==null||v.opacity>=0&&v.opacity<=1);
   const validNode=n=>n&&text(n.id)&&text(n.label)&&validCamera(n.camera)
     &&(n.hold==null||finite(n.hold,0,5000))&&(n.ms==null||finite(n.ms,250,6000));
-  const validPage=q=>q&&text(q.id)&&text(q.title)&&finite(q.width,320,2400)&&finite(q.height,320,3200)
-    &&(q.pageImage!=null ? typeof q.pageImage==='string'&&/^[a-z0-9_-]+$/i.test(q.pageImage)&&!asset(q.pageImage) : validImmersivePage(q));
+  const validPage=q=>q&&text(q.id)&&text(q.title)
+    &&(q.pageImage!=null ? Number.isInteger(q.width)&&Number.isInteger(q.height)&&finite(q.width,1,16384)&&finite(q.height,1,16384)&&q.width*q.height<=20000000&&typeof q.pageImage==='string'&&/^[a-z0-9_-]+$/i.test(q.pageImage)&&!asset(q.pageImage) : finite(q.width,320,2400)&&finite(q.height,320,3200)&&validImmersivePage(q));
   const validImmersivePage=q=>(!q.titleArt||asset(q.titleArt))&&validArray(q.panels,2,40,v=>validPanel(v,q))&&new Set(q.panels.map(v=>v.id)).size===q.panels.length
     &&q.entrance!==q.exit&&q.panels.some(v=>v.id===q.entrance)&&q.panels.some(v=>v.id===q.exit)
     &&validArray(q.space,1,40,validLayer)&&validArray(q.route,6,60,validNode)
     &&new Set(q.route.map(v=>v.id)).size===q.route.length
     &&validArray(q.narration,0,40,v=>validBubble(v)&&finite(v.at,0,q.route.length-1))
     &&(!q.inset||asset(q.inset.asset)&&q.route.some(n=>n.id===q.inset.node));
-  if(!p||p.format!=='ahako-immersive'||p.version!==1||(p.assetSet!=null&&p.assetSet!=='episode1')||!text(p.title)||!validArray(p.pages,1,20,validPage))
+  if(!p||p.format!=='ahako-immersive'||p.version!==1||(p.assetSet!=null&&p.assetSet!=='episode1')||!text(p.title)||!validArray(p.pages,1,300,validPage))
     throw Error('ページ没入プロジェクトの形式が違うか、設定値が範囲外です。');
   if(p.images&&(!Object.entries(p.images).every(([id,url])=>asset(id)&&typeof url==='string'&&
     url.length<6_000_000&&/^data:image\/(png|jpeg|webp);base64,[\w+/]+=*$/i.test(url))))

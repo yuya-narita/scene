@@ -1,6 +1,6 @@
-import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=reading-7';
-import {parseImmersive} from './immersive-project.mjs?v=reading-7';
-import {ImmersiveRender} from './immersive-render.mjs?v=reading-7';
+import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-publish-2';
+import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
+import {ImmersiveRender} from './immersive-render.mjs?v=manga-publish-2';
 
 const el=id=>document.getElementById(id);
 const stage=el('stage'),view=el('view'),surface=el('pageSurface'),previewCanvas=el('pagePreview');
@@ -36,6 +36,7 @@ function activeUI(value) {
   stage.classList.toggle('spatial',value);
   el('routeControls').hidden=!value;
   el('pageControls').hidden=value;
+  el('magnify').hidden=value||!page.pageImage;
   el('closeBook').setAttribute('aria-label',value?'漫画ページに戻る':'表紙に戻る');
   el('portal').hidden=value||Boolean(page.pageImage);
   el('cue').hidden=el('portal').hidden;
@@ -107,7 +108,8 @@ el('portal').onclick=event=>{
 function send(kind,data={}){
   parent.postMessage({kind,...data},location.origin);
 }
-function showDrag(dx,direction=dx<0?-1:1){
+let forward=1;
+function showDrag(dx,direction=(dx<0?-1:1)*forward){
   const index=pageIndex+direction;
   const edge=index<0?'cover':index>=project.pages.length?'ending':null;
   if(pageSwipe.edge&&pageSwipe.edge!==edge)send('ahako-manga-edge-reset');
@@ -123,7 +125,7 @@ function showDrag(dx,direction=dx<0?-1:1){
       preview.draw(0,reduced.matches);
     }
     previewCanvas.hidden=false;
-    positionSlide(surface,previewCanvas,dx,direction*stage.clientWidth);
+    positionSlide(surface,previewCanvas,dx,direction*forward*stage.clientWidth);
   }
   Object.assign(pageSwipe,{dx,index,edge,direction});
 }
@@ -149,7 +151,7 @@ async function settlePage({dx,index,edge,direction},commit){
     send('ahako-manga-edge-settle',{edge,commit});
     return;
   }
-  const stop=await settleSlide(surface,previewCanvas,dx,direction*stage.clientWidth,commit,reduced.matches?0:230);
+  const stop=await settleSlide(surface,previewCanvas,dx,direction*forward*stage.clientWidth,commit,reduced.matches?0:230);
   if(commit)changePage(index);
   surface.style.transform='';
   previewCanvas.style.transform='';
@@ -224,7 +226,7 @@ document.addEventListener('keydown',e=>{
   if(!active){
     if(!page||!['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();
-    turnPage(e.key==='ArrowLeft'?1:-1);
+    turnPage((e.key==='ArrowLeft'?1:-1)*forward);
     return;
   }
   if(e.key==='Escape'){goPage(0);return;}
@@ -254,6 +256,7 @@ async function preloadPage(item){
   pendingPages.add(id);
   const image=new Image();
   try{
+    image.crossOrigin='anonymous';
     image.src=renderer.resources[id];
     await image.decode();
     if(nearbyPages.has(id))renderer.images.set(id,image);
@@ -284,6 +287,7 @@ function preloadNeighbors(){
 function changePage(index,focus=true){
   if(!project.pages[index])return;
   pageIndex=index;
+  send('ahako-manga-position',{index});
   page=project.pages[index];
   preloadNeighbors();
   readPhase=0;
@@ -322,7 +326,15 @@ async function start(event){
   window.removeEventListener('message',start);
   try{
     project=parseImmersive(JSON.stringify(event.data.project));
-    page=project.pages[0];
+    forward=project.readingDirection==='ltr'?-1:1;
+    if(forward===-1){
+      const nav=el('pageControls');
+      nav.insertBefore(el('previousPage'),el('nextPage'));
+      nav.insertBefore(el('pageNumber'),el('nextPage'));
+      el('previousPage').textContent='‹';el('nextPage').textContent='›';
+    }
+    pageIndex=clamp(Number.isInteger(event.data.startAt)?event.data.startAt:0,0,project.pages.length-1);
+    page=project.pages[pageIndex];
     renderer=new ImmersiveRender(view,project,event.data.resources);
     await renderer.load();
     preview=new ImmersiveRender(previewCanvas,project);
@@ -349,3 +361,14 @@ if(parent!==window){
   el('closeBook').hidden=true;
   el('loading').textContent='あ箱 Playerから漫画を開いてください。';
 }
+
+const zoom=el('zoom');
+onTap(el('magnify'),()=>{
+  if(!page?.pageImage)return;
+  const img=zoom.querySelector('img');
+  img.src=renderer.resources[page.pageImage];img.alt=page.title;
+  img.style.width=Math.max(page.width,stage.clientWidth*1.75)+'px';
+  zoom.showModal();
+});
+zoom.querySelector('button').onclick=()=>zoom.close();
+zoom.onclose=()=>zoom.querySelector('img').removeAttribute('src');

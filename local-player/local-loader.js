@@ -1342,9 +1342,16 @@ async function buildStoredZip(files){
       try{
         const map=buildAssetMap(files);
         doc=rewriteAssets(raw,map);
-        if(sourceMode==='file'&&window.AhakoMangaBridge){
+        if(['file','bookshelf','bookshelf-master','preview'].includes(sourceMode)&&window.AhakoMangaBridge){
+          const key=sourceKey?'ahako-manga-progress:'+sourceKey:'';
+          let startAt=0;
+          try{if(key)startAt=Number(localStorage.getItem(key))||0;}catch(_){}
           const opened=await window.AhakoMangaBridge.open(doc,{
-            onClose(){revokeAssets();currentPackage=null;}
+            startAt,onPage(index){try{if(key)localStorage.setItem(key,String(index));}catch(_){}},
+            onFinished(){try{if(key)localStorage.removeItem(key);}catch(_){}},
+
+            owned:sourceMode==='bookshelf'||sourceMode==='bookshelf-master',
+            onClose(){revokeAssets();currentPackage=null;if(sourceMode!=='file')returnToLauncher();}
           });
           if(opened){
             for(const url of previousUrls)URL.revokeObjectURL(url);

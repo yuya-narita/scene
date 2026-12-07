@@ -1,10 +1,19 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=reading-7', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-publish-2', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
-  function resourcesFor(resources, source) {
+  const apiOrigin='https://scene-studio-api.a-hako.workers.dev';
+  function hostedWork(source){
+    if(!source)return false;
+    const u=new URL(source,root);
+    return u.origin===apiOrigin && /^\/work\/[a-z0-9_-]+(?:\/access)?$/i.test(u.pathname);
+  }
+  function hostedImage(url){
+    return url.origin===apiOrigin && /^\/asset\/[a-z0-9_-]+\.(?:png|webp|jpe?g)$/i.test(url.pathname) && !url.search && !url.hash;
+  }
+  function resourcesFor(resources, source, owned) {
     if (!resources || typeof resources !== 'object' || Array.isArray(resources)) {
       throw new Error('漫画の画像一覧がありません。');
     }
@@ -12,7 +21,7 @@
     return Object.fromEntries(Object.entries(resources).map(([id, path]) => {
       if (typeof path !== 'string') throw new Error('漫画の画像参照が無効です。');
       const url = new URL(path, source || location.href);
-      const valid = source
+      const valid = hostedWork(source)||owned&&hostedImage(url) ? hostedImage(url) : source
         ? url.origin === directory.origin && url.pathname.startsWith(directory.pathname)
           && !url.search && !url.hash && /^assets\/[a-z0-9_-]+\.(?:webp|jpe?g)$/i.test(path)
         : url.protocol === 'blob:' && url.origin === location.origin;
@@ -37,9 +46,9 @@
     const part = (screen, id) => screen.querySelector(`[data-player-part="${id}"]`);
     const cover = part(intro, 'publicIntroCover');
     const url = doc.cover?.src && new URL(doc.cover.src, root);
-    if (url && url.origin === location.origin && (source
+    if (url && (hostedWork(source)&&hostedImage(url) || url.origin === location.origin && (source
       ? url.pathname.startsWith(workAssets.pathname)
-      : url.protocol === 'blob:')) {
+      : url.protocol === 'blob:'))) {
       cover.style.backgroundImage = `url(${JSON.stringify(url.href)})`;
       intro.classList.add('has-manga-cover');
     }
@@ -49,9 +58,15 @@
     const actions = intro.querySelector('.public-intro-actions');
     const hint = document.createElement('p');
     hint.className = 'manga-cover-hint';
-    hint.textContent = '右へスワイプで読む';
+    hint.textContent = doc.extensions.ahakoManga.project.readingDirection==='ltr'?'左へスワイプで読む':'右へスワイプで読む';
     hint.tabIndex = -1;
+    const share=intro.querySelector('[data-work-share-id]')?.cloneNode(true);
+    const note=intro.querySelector('[data-player-part="publicFirstReadNote"]');
     actions.replaceChildren(hint);
+    if(hostedWork(source)){
+      if(note&&!note.hidden)actions.append(note);
+      if(share)actions.append(share);
+    }
 
     const label = part(ending, 'publicEndingLabel');
     label.textContent = '読了';
@@ -60,12 +75,13 @@
     return {intro,ending,hint,toCover};
   }
 
-  async function open(doc, {source, onClose} = {}) {
+  async function open(doc, {source,onClose,onEnd,onFinished,onPage,startAt=0,skipCover=false,owned=false} = {}) {
     const manga = doc?.extensions?.ahakoManga;
-    if (!manga || (source && !source.startsWith(workAssets.href))) return false;
+    if (!manga || (source && !source.startsWith(workAssets.href) && !hostedWork(source))) return false;
     if (manga.version !== 1) throw new Error('この漫画の形式には対応していません。');
-    const resources = resourcesFor(manga.resources, source);
-    const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=reading-7', root));
+    const forward = manga.project.readingDirection==='ltr'?-1:1;
+    const resources = resourcesFor(manga.resources, source, owned);
+    const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=manga-publish-2', root));
     const previousTitle = document.title;
     const dialog = document.createElement('dialog');
     dialog.className = 'ahako-manga-dialog';
@@ -74,7 +90,7 @@
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'public-shelf-return manga-book-close';
-    back.textContent = source?'← あ箱書店へ':'← ファイル選択へ';
+    back.textContent = owned?'← 本棚へ':source?'← あ箱書店へ':'← ファイル選択へ';
     const endBack = back.cloneNode(true);
     screens.intro.append(back);
     screens.ending.append(endBack);
@@ -89,7 +105,7 @@
       let opened = false, screen = 'loading', swipe = null, slide = null, settling = false;
       const reduced = matchMedia('(prefers-reduced-motion: reduce)');
       function send(kind, data = {}) {
-        frame.contentWindow.postMessage({kind,...data},reader.origin);
+        frame.contentWindow?.postMessage({kind,...data},reader.origin);
       }
       function clearDrag() {
         slide = null;
@@ -127,6 +143,10 @@
         if (current === frame) send('ahako-manga-edge-done');
       }
       function show(next, rewind = false) {
+        if(next==='ending')onFinished?.();
+        if(next==='ending' && onEnd){cleanUp();onEnd();return;}
+        if(next==='cover' && screen==='page' && skipCover){cleanUp();onClose?.();return;}
+        const from=screen;
         screen = next;
         dialog.dataset.screen = next;
         clearDrag();
@@ -146,7 +166,7 @@
         if (next === 'page') {
           send('ahako-manga-page',{rewind});
         } else {
-          if (next === 'cover') send('ahako-manga-rewind');
+          if (next === 'cover' && from!=='loading') send('ahako-manga-rewind');
           (next === 'cover' ? screens.hint : screens.toCover).focus({preventScroll:true});
         }
       }
@@ -162,14 +182,14 @@
         if (!opened) { fail('漫画の読み込みを中止しました。'); return; }
         cleanUp();
         if (onClose) onClose();
-        if (source) location.assign(shelf.href);
+        if (source && !onClose) location.assign(shelf.href);
       }
       function receive(event) {
         if (event.origin !== reader.origin || event.source !== frame.contentWindow) return;
         switch (event.data?.kind) {
           case 'ahako-manga-ready':
             frame.contentWindow.postMessage({
-              kind:'ahako-manga-open', project:manga.project, resources, author:doc.author
+              kind:'ahako-manga-open', project:manga.project, resources, startAt, author:doc.author
             }, reader.origin);
             break;
           case 'ahako-manga-opened':
@@ -177,14 +197,17 @@
             opened = true;
             clearTimeout(timeout);
             document.title = (doc.title || '漫画') + ' | あ箱 Player';
-            show('cover');
+            show(skipCover?'page':'cover');
             resolve(true);
+            break;
+          case 'ahako-manga-position':
+            if(opened && Number.isInteger(event.data.index))onPage?.(event.data.index);
             break;
           case 'ahako-manga-error':
             if (!opened) fail(event.data.message || '漫画を開けませんでした。');
             break;
           case 'ahako-manga-edge-drag':
-            if (screen==='page'&&!settling) dragTo(event.data.edge,event.data.dx,event.data.edge==='ending'?1:-1);
+            if (screen==='page'&&!settling) dragTo(event.data.edge,event.data.dx,event.data.edge==='ending'?forward:-forward);
             break;
           case 'ahako-manga-edge-reset':
             if (screen==='page'&&!settling) clearDrag();
@@ -226,7 +249,7 @@
           if(swipe.axis==='horizontal')dialog.setPointerCapture(event.pointerId);
         }
         if(swipe.axis!=='horizontal')return;
-        const direction=screen==='cover'?1:-1;
+        const direction=screen==='cover'?forward:-forward;
         const distance=Math.min(dialog.clientWidth,Math.max(0,direction*dx));
         swipe.distance=distance;
         dragTo('page',direction*distance,direction);
@@ -243,9 +266,9 @@
       dialog.addEventListener('pointercancel',release);
       dialog.addEventListener('lostpointercapture',event=>{if(event.target===dialog)release(event);});
       dialog.addEventListener('keydown',event=>{
-        if(settling||swipe||!((screen==='cover'&&event.key==='ArrowLeft')||(screen==='ending'&&event.key==='ArrowRight')))return;
+        if(settling||swipe||!((screen==='cover'&&event.key===(forward===1?'ArrowLeft':'ArrowRight'))||(screen==='ending'&&event.key===(forward===1?'ArrowRight':'ArrowLeft'))))return;
         event.preventDefault();
-        dragTo('page',0,screen==='cover'?1:-1);
+        dragTo('page',0,screen==='cover'?forward:-forward);
         releaseSlide('page',true);
       });
       dialog.append(frame,screens.intro,screens.ending);

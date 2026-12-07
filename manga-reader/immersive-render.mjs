@@ -39,7 +39,7 @@ export class ImmersiveRender {
         const url=this.resources[id];
         if(!url)throw Error('漫画の素材がありません。 '+id);
         const img=new Image();
-        img.src=url;
+        img.crossOrigin='anonymous';img.src=url;
         try{await img.decode();}catch{throw Error(assets[id]+'の素材を読み込めませんでした');}
         this.images.set(id,img);
       }));

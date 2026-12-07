@@ -1404,7 +1404,7 @@
 
     const doc = hydratePublicAudio(await response.json());
     ScenePlayerCore.validate(doc);
-    if (window.AhakoMangaBridge && await window.AhakoMangaBridge.open(doc,{source:response.url})) {
+    if (!currentWorkId() && window.AhakoMangaBridge && await window.AhakoMangaBridge.open(doc,{source:response.url})) {
       document.documentElement.classList.remove('public-book-loading');
       return;
     }
@@ -1465,6 +1465,8 @@
       forceCheckoutReturnToEnding();
     }else if(params.get('shop')==='mycopy'&&!shopEntryConsumed&&doc?.sharing?.ownCopy?.enabled===true){
       showShopEntry();
+    }else if(doc.extensions?.ahakoManga && !params.has('paid_continue') && !rereadPreview){
+      await openHostedManga(safeProgress(),false);
     }else if(params.get('paid_continue')==='1'){
       history.replaceState(null,'',(()=>{const u=new URL(location.href);u.searchParams.delete('paid_continue');return u.toString();})());
       const paidLockScene=Math.floor(Number(documentData?.commerce?.ownCopyGate?.lockScene||0));
@@ -1634,6 +1636,7 @@
     if(firstReadEnabled()){
       try{localStorage.setItem(firstReadKey(),'1');}catch(_){}
     }
+    
     if(!commercePreviewLocked(documentData))void window.AhakoSceneLetter?.show(currentWorkId(),ending);
     setShelfReturnReading(false);
     if(!commercePreviewLocked(documentData)){try{localStorage.removeItem(storageKey());}catch(_){}}
@@ -1799,7 +1802,30 @@
     showIntro();
   }
 
+  let mangaOpening=false;
+  async function openHostedManga(startAt,skipCover){
+    if(mangaOpening)return;
+    mangaOpening=true;
+    const doc=documentData;
+    try{
+      if(firstReadEnabled(doc)&&completedFirstRead())rereadPreview=await resolveRereadPreview(doc,ownCopyReady);
+    }catch(error){mangaOpening=false;showError(error);return;}
+    const manga=doc.extensions.ahakoManga;
+    const pages=rereadPreview?manga.project.pages.slice(0,rereadSceneCount()):manga.project.pages;
+    if(!pages.length){mangaOpening=false;showRereadOffer();return;}
+    try{
+      ending.hidden=true;
+      const shown=await window.AhakoMangaBridge.open({...doc,extensions:{ahakoManga:{...manga,project:{...manga.project,pages}}}},{
+        source:new URL(source(),location.href).href,startAt,skipCover,
+        onPage(index){if(!rereadPreview)try{localStorage.setItem(storageKey(),String(index));}catch(_){}},
+        onClose(){if(skipCover)returnToCover();else location.assign(new URL('./bookstore/manga/',location.href));},
+        onEnd(){intro.hidden=true;onEnd();}
+      });
+      if(!shown)throw Error('漫画を開けませんでした。');
+    }catch(error){showError(error);}finally{mangaOpening=false;}
+  }
   async function ensurePlayer(startAt = 0) {
+    if(documentData?.extensions?.ahakoManga)return openHostedManga(rereadPreview?0:startAt,true);
     if(rereadPreview){
       const count=rereadSceneCount();
       if(count===0){showRereadOffer();return;}
