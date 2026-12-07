@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-publish-2', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-studio-1', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -57,10 +57,10 @@
     part(intro, 'publicIntroAuthor').textContent = doc.author || '';
     intro.querySelector('.public-reading-privacy')?.remove();
     const actions = intro.querySelector('.public-intro-actions');
-    const hint = document.createElement('p');
+    const hint = document.createElement('button');
+    hint.type='button';
     hint.className = 'manga-cover-hint';
-    hint.textContent = doc.extensions.ahakoManga.project.readingDirection==='ltr'?'左へスワイプで読む':'右へスワイプで読む';
-    hint.tabIndex = -1;
+    hint.textContent='読む';
     const share=intro.querySelector('[data-work-share-id]')?.cloneNode(true);
     const note=intro.querySelector('[data-player-part="publicFirstReadNote"]');
     actions.replaceChildren(hint);
@@ -88,6 +88,7 @@
     dialog.className = 'ahako-manga-dialog';
     dialog.setAttribute('aria-label', doc.title || '漫画 Player');
     const screens = playerScreens(doc,source);
+    if(startAt>0)screens.hint.textContent='続きから読む';
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'public-shelf-return manga-book-close';
@@ -99,7 +100,7 @@
     frame.inert = true;
     frame.setAttribute('aria-hidden','true');
     frame.style.visibility = 'hidden';
-    frame.allowFullscreen = true;
+    frame.allowFullscreen = true;frame.allow='autoplay; fullscreen';
     frame.title = doc.title || '漫画 Player';
 
     return new Promise((resolve, reject) => {
@@ -144,7 +145,8 @@
         if (current === frame) send('ahako-manga-edge-done');
       }
       function show(next, rewind = false) {
-        if(next==='ending')onFinished?.();
+        if(next!=='page')send('ahako-manga-hidden');
+        if(next==='ending'){onFinished?.();screens.hint.textContent='もう一度読む';}
         if(next==='ending' && onEnd){cleanUp();onEnd();return;}
         if(next==='cover' && screen==='page' && skipCover){cleanUp();onClose?.();return;}
         const from=screen;
@@ -190,7 +192,7 @@
         switch (event.data?.kind) {
           case 'ahako-manga-ready':
             frame.contentWindow.postMessage({
-              kind:'ahako-manga-open', project:manga.project, resources, startAt, author:doc.author
+              kind:'ahako-manga-open', project:manga.project, scenes:doc.scenes, resources, startAt, author:doc.author
             }, reader.origin);
             break;
           case 'ahako-manga-opened':
@@ -234,11 +236,15 @@
       window.addEventListener('message', receive);
       dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
       frame.src = reader.href;
+      onTap(screens.hint,()=>{
+        if(screen!=='cover'||settling)return;
+        dragTo('page',0,forward);releaseSlide('page',true);
+      });
       onTap(back,close);
       onTap(endBack,close);
       onTap(screens.toCover,()=>show('cover'));
       dialog.addEventListener('pointerdown',event=>{
-        if(!event.isPrimary||event.button!==0||settling||!['cover','ending'].includes(screen))return;
+        if(!event.isPrimary||event.button!==0||settling||screen!=='ending')return;
         if(event.target.closest('.manga-book-close'))return;
         swipe={id:event.pointerId,x:event.clientX,y:event.clientY};
       });

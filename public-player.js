@@ -38,7 +38,7 @@
   let player = null;
   let documentData = null;
   let sceneReachTracker=null,sceneReachReady=false;
-  let ownCopyReady=Promise.resolve(null);
+  let ownCopyReady=Promise.resolve(null),mangaOwned=false;
   let rereadPreview=false;
   let firstReadAmount=null;
   let shellBound = false;
@@ -358,13 +358,14 @@
   function rereadSceneCount() {return Math.max(0,Math.min(3,(documentData?.scenes?.length||0)-1));}
 
   async function resolveRereadPreview(doc, ownershipRequest) {
-    if(!firstReadEnabled(doc) || !completedFirstRead() || params.get('payment'))return false;
+    if(!firstReadEnabled(doc) || !completedFirstRead() || (!doc.extensions?.ahakoManga && params.get('payment')))return false;
     let timer;
     try {
       const state=await Promise.race([
         ownershipRequest,
         new Promise(resolve=>{timer=setTimeout(resolve,4500);})
       ]);
+      if(doc.extensions?.ahakoManga)return state?.owned!==true;
       return state?.owned===false && state.commerce?.mode===commerceGateMode(doc);
     } finally {
       clearTimeout(timer);
@@ -381,6 +382,18 @@
     firstReadNote.hidden=!firstReadEnabled();
     const price=firstReadAmount===null?'':`（${formatJPY(firstReadAmount)}）`;
     firstReadNote.textContent=rereadPreview?`全文を読み返すには購入が必要です${price}`:`初回は最後まで無料。全文の再読は購入で${price}`;
+    if(documentData?.extensions?.ahakoManga){
+      intro.dataset.startTrigger='button';
+      intro.classList.add('manga-title-screen');
+      const progress=safeProgress(),locked=commercePreviewLocked(documentData);
+      startButton.hidden=!!progress&&!rereadPreview || rereadPreview&&rereadSceneCount()===0;
+      startButton.textContent=rereadPreview?'冒頭を試し読み':locked?'試し読みする':localStorage.getItem(storageKey()+':finished')?'もう一度読む':'読む';
+      continueButton.textContent='続きから読む（'+(progress+1)+'ページ目）';
+      if(mangaOwned)firstReadNote.hidden=true;
+      if(locked){firstReadNote.hidden=false;firstReadNote.textContent=documentData.scenes.length+'ページ目まで無料';}
+      if(rereadPreview)rereadCopyButton.textContent=firstReadAmount==null?'購入して全文を読む':formatJPY(firstReadAmount)+'で全文を読む';
+    }else intro.classList.remove('manga-title-screen');
+
   }
 
   function safeProgress() {
@@ -893,7 +906,7 @@
     ownCopyButton.textContent='購入状態を確認しています…';
     try{
       const ownership=await fetchCommerceOwnership();
-      if(ownership?.owned){showAlreadyPurchased();return {owned:true};}
+      if(ownership?.owned){if(documentData===doc&&doc.extensions?.ahakoManga){mangaOwned=true;rereadPreview=false;syncFirstReadCover();}showAlreadyPurchased();return {owned:true};}
       ownCopyButton.textContent='価格を確認しています…';
       const commerce=await fetchCanonicalCommerce(doc);
       if(!commerce||commerce.status!=='active'||!['copy','purchase','reader_price','support'].includes(String(commerce.mode||''))||!Number.isInteger(Number(commerce.amount))){
@@ -1409,7 +1422,7 @@
       return;
     }
     documentData = doc;
-    rereadPreview=false;
+    mangaOwned=false;rereadPreview=false;
     syncPublicPageVideos();
     try{sceneReachTracker?.dispose();sceneReachTracker=window.AhakoSceneReach?.create(currentWorkId(),doc.readingMeasurement)||null;}catch(_){sceneReachTracker=null;}sceneReachReady=false;
     if(commercePreviewLocked(doc)&&!params.get('payment')){
@@ -1465,8 +1478,7 @@
       forceCheckoutReturnToEnding();
     }else if(params.get('shop')==='mycopy'&&!shopEntryConsumed&&doc?.sharing?.ownCopy?.enabled===true){
       showShopEntry();
-    }else if(doc.extensions?.ahakoManga && !params.has('paid_continue') && !rereadPreview){
-      await openHostedManga(safeProgress(),false);
+    
     }else if(params.get('paid_continue')==='1'){
       history.replaceState(null,'',(()=>{const u=new URL(location.href);u.searchParams.delete('paid_continue');return u.toString();})());
       const paidLockScene=Math.floor(Number(documentData?.commerce?.ownCopyGate?.lockScene||0));
@@ -1767,6 +1779,10 @@
   }
 
   function returnToCover() {
+    if(documentData?.extensions?.ahakoManga&&firstReadEnabled()&&completedFirstRead()){
+      const doc=documentData;rereadPreview=true;
+      resolveRereadPreview(doc,ownCopyReady).then(value=>{if(documentData===doc){rereadPreview=value;syncFirstReadCover();}});
+    }
     clearDeliveryWarm();
     sceneReachReady=false;void sceneReachTracker?.flush();
     leaveShopEntry();
@@ -1811,15 +1827,26 @@
       if(firstReadEnabled(doc)&&completedFirstRead())rereadPreview=await resolveRereadPreview(doc,ownCopyReady);
     }catch(error){mangaOpening=false;showError(error);return;}
     const manga=doc.extensions.ahakoManga;
-    const pages=rereadPreview?manga.project.pages.slice(0,rereadSceneCount()):manga.project.pages;
+    const limit=rereadPreview?rereadSceneCount():doc.scenes.length;
+    const pages=manga.project.pages.slice(0,limit);
+    startAt=Math.min(startAt,Math.max(0,pages.length-1));
     if(!pages.length){mangaOpening=false;showRereadOffer();return;}
     try{
       ending.hidden=true;
-      const shown=await window.AhakoMangaBridge.open({...doc,extensions:{ahakoManga:{...manga,project:{...manga.project,pages}}}},{
+      const {immersiveAssetIds}=await import('./manga-reader/immersive-project.mjs');
+      const used=immersiveAssetIds({pages});for(const p of pages)used.add(p.pageImage);
+      const resources=Object.fromEntries(Object.entries(manga.resources).filter(([id])=>used.has(id)));
+      const shown=await window.AhakoMangaBridge.open({...doc,scenes:doc.scenes.slice(0,limit),extensions:{ahakoManga:{...manga,resources,project:{...manga.project,pages}}}},{
         source:new URL(source(),location.href).href,startAt,skipCover,
         onPage(index){if(!rereadPreview)try{localStorage.setItem(storageKey(),String(index));}catch(_){}},
         onClose(){if(skipCover)returnToCover();else location.assign(new URL('./bookstore/manga/',location.href));},
-        onEnd(){intro.hidden=true;onEnd();}
+        onEnd(){
+          if(!rereadPreview&&!commercePreviewLocked(doc)){
+            try{localStorage.setItem(storageKey()+':finished','1');}catch(_){}
+            if(firstReadEnabled(doc))rereadPreview=false;
+          }
+          intro.hidden=true;onEnd();
+        }
       });
       if(!shown)throw Error('漫画を開けませんでした。');
     }catch(error){showError(error);}finally{mangaOpening=false;}
@@ -1955,7 +1982,7 @@
   }
 
   intro.addEventListener('click', event=>{
-    if(intro.hidden||documentData?.cover?.startTrigger!=='tap'||event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
+    if(intro.hidden||documentData?.extensions?.ahakoManga||documentData?.cover?.startTrigger!=='tap'||event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
     (startButton.hidden ? rereadCopyButton : startButton).click();
   });
   startButton.addEventListener('click', () => {
