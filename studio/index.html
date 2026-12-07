@@ -337,7 +337,7 @@
   #commerceFirstReadField strong { font-size: 12px; line-height: 1.5; }
   #commerceFirstReadField small { margin-top: 3px; font-size: 11px; line-height: 1.45; color: #646973; }
 </style>
-<link rel="stylesheet" href="manga-workspace.css?v=1"></head>
+<link rel="stylesheet" href="manga-workspace.css?v=2"></head>
 <body>
 <main id="app">
   <aside id="cageHome" class="cage-home" aria-label="CAGE 最初の読者" hidden>
@@ -397,6 +397,11 @@
         <button id="menuIssueManageButton" class="easy-menu-item" type="button">
           <span>発行一覧</span><small>配付中の一冊</small>
         </button>
+        <button id="mangaPagesMenu" class="easy-menu-item" type="button" hidden>漫画ページ一覧</button>
+        <button id="mangaReaderMenu" class="easy-menu-item" type="button" hidden>漫画Playerでプレビュー</button>
+        <button id="mangaDetailMenu" class="easy-menu-item" type="button" hidden>漫画詳細（没入時の音・文字）</button>
+        <button id="mangaCoverMenu" class="easy-menu-item" type="button" hidden>漫画の表紙を編集</button>
+        <button id="mangaEndingMenu" class="easy-menu-item" type="button" hidden>漫画の読了ページを編集</button>
         <button id="newMangaButton" class="easy-menu-item" type="button">＋ 漫画原稿を取り込む</button>
         <button id="menuNewDraftButton" class="easy-menu-item" type="button">
           <span>＋ 新しく作る</span><small>新しい下書き</small>
@@ -601,7 +606,7 @@
           </div>
         </details>
       </section>
-      <button id="mangaEditButton" type="button" hidden>漫画を編集・プレビュー</button>
+      <button id="mangaEditButton" type="button" hidden>漫画をStudioで編集</button>
       <button id="easyPublishButton" class="primary-button easy-publish-action easy-publish-bottom" type="button" disabled><span>公開する</span></button>
 
       <section class="project-io-section project-io-clean developer-hidden-io" aria-labelledby="projectIoTitle" hidden>
@@ -1471,7 +1476,7 @@
   <form method="dialog" style="height:40px;display:flex;justify-content:flex-end"><button type="button" data-manga-settings>作品情報・出版設定</button><button>Studioに戻る</button></form>
 </dialog>
 <style>#mangaPreviewDialog iframe{display:block;width:100%;height:calc(100% - 40px);border:0}</style>
-<script src="./script.js?manga-preview=4&amp;v=20261128-pv-long-v2-published-master-actions-v1-delay30-v1-firstread2-past-bgm1"></script>
+<script src="./script.js?manga-preview=5&amp;v=20261128-pv-long-v2-published-master-actions-v1-delay30-v1-firstread2-past-bgm1"></script>
 <script src="./cage.js?v=25"></script>
 <script src="./easy-illustration.js?v=1.43"></script>
 

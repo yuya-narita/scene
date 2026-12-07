@@ -12,18 +12,71 @@ export function openPacker(doc,apply){
   const close=document.createElement('button');close.textContent='キャンセル';close.onclick=()=>dialog.close();
   dialog.append(close,frame);frame.title='漫画原稿のページ一覧';
   frame.onload=()=>{
-    const m=doc?.extensions.ahakoManga;
+    const m=doc?.extensions?.ahakoManga;
     const items=m?.project.pages.map((p,i)=>({originalId:p.id,name:p.title,immersive:!p.pageImage,
       thumb:m.resources[p.pageImage]||doc.scenes[i]?.presentation?.background?.src||doc.cover?.src}));
+    if(!dialog.open)return;
     frame.contentWindow.configureStudioPacker({items,doc,apply:async(...args)=>{await apply(...args);dialog.close();}});
   };
   frame.src='../packer/?studio=1';
 }
 
+// Page and Scene are an atomic pair. Reordering must preserve audio, text,
+// immersive routes and IDs on the original page, rather than rebuilding Scenes.
+export function applyMangaPages(doc,index,items,cover,direction,api){
+  const m=doc.extensions.ahakoManga;
+  if(!Array.isArray(items)||!items.length||items.length>300)throw Error('1〜300ページを指定してください。');
+  if(m.project.pages.length!==doc.scenes.length)throw Error('漫画ページとSceneの対応が崩れています。');
+  const old=new Map(m.project.pages.map((p,i)=>[p.id,{page:p,scene:doc.scenes[i]}]));
+  const active=m.project.pages[index]?.id;
+  const resources={...m.resources},seen=new Set();
+  const unique=()=> 'pg-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2));
+  const rows=items.map(item=>{
+    const prev=old.get(item.originalId);
+    if(item.originalId&&(!prev||seen.has(item.originalId)))throw Error('ページの参照が無効です。');
+    if(item.originalId)seen.add(item.originalId);
+    if(prev&&!item.blob)return prev;
+    if(!item.blob||!Number.isInteger(item.width)||!Number.isInteger(item.height)||item.width<1||item.height<1||item.width*item.height>20000000)throw Error('ページ画像が無効です。');
+    if(prev&&!prev.page.pageImage)throw Error('没入ページは差し替えできません。');
+    const id=prev?.page.id||unique(),asset=unique();
+    const src=api.asset(new File([item.blob],item.name,{type:item.blob.type}));resources[asset]=src;
+    const scene=prev?{...prev.scene,presentation:{...prev.scene.presentation}}:{id,type:'text',text:'',presentation:{display:'solo'}};
+    scene.presentation.background={src,fit:'contain'};
+    return {scene,page:{id,title:String(item.name||'ページ').slice(0,200),pageImage:asset,width:item.width,height:item.height}};
+  });
+  const pages=rows.map(r=>r.page),used=immersiveAssetIds({pages});
+  for(const p of pages)if(p.pageImage)used.add(p.pageImage);
+  for(const id of Object.keys(resources))if(!used.has(id))delete resources[id];
+  m.project.pages=pages;doc.scenes=rows.map(r=>r.scene);m.project.readingDirection=direction==='ltr'?'ltr':'rtl';m.resources=resources;
+  if(cover){const row=rows[items.indexOf(cover)];if(row)api.cover(resources[row.page.pageImage]||row.scene.presentation?.background?.src);}
+  return Math.max(0,pages.findIndex(p=>p.id===active));
+}
+
+export async function openReaderPreview(makeFile){
+  const dialog=panel('漫画Player 読者プレビュー'),nav=document.createElement('nav'),back=document.createElement('button'),reader=document.createElement('iframe'),status=document.createElement('output');
+  back.textContent='Studioに戻る';back.onclick=()=>dialog.close();status.textContent='プレビューを準備しています…';status.setAttribute('aria-live','polite');
+  nav.append(back,status);reader.title='漫画Player 読者プレビュー';reader.allow='autoplay; fullscreen';dialog.append(nav,reader);
+  dialog.addEventListener('close',()=>{reader.onload=null;reader.src='about:blank';},{once:true});
+  try{
+    const file=await makeFile();if(!dialog.open)return;
+    reader.onload=()=>{
+      if(!dialog.open)return;
+      try{
+        const input=reader.contentDocument?.getElementById('localFileInput');
+        if(!input)throw Error('漫画Playerを読み込めませんでした。');
+        reader.onload=null;
+        const data=new DataTransfer();data.items.add(file);input.files=data.files;
+        input.dispatchEvent(new Event('change',{bubbles:true}));status.textContent='';
+      }catch(error){status.textContent=String(error?.message||error);}
+    };
+    reader.src='../local-player/';
+  }catch(error){dialog.close();throw error;}
+}
+
 export function openMangaEditor(doc,initial,api){
-  const dialog=panel('漫画 Live Editor'),m=doc.extensions.ahakoManga;
+  const dialog=panel('漫画詳細設定'),m=doc.extensions.ahakoManga;
   let index=Math.max(0,Math.min(initial||0,m.project.pages.length-1));
-  dialog.innerHTML=`<nav><button data-settings>作品情報・出版設定</button><button data-pages>ページ一覧</button><button data-preview>表紙からプレビュー</button><button data-save>.sceneを保存</button></nav>
+  dialog.innerHTML=`<nav><button data-settings>通常Studioに戻る</button><button data-pages>ページ一覧</button><button data-preview>表紙からプレビュー</button><button data-save>.sceneを保存</button></nav>
   <section class="manga-edit-body"><iframe title="漫画プレビュー" allow="autoplay; fullscreen"></iframe><aside>
   <label>ページ<select data-page></select></label>
   <label>BGM<select data-bgm><option value="inherit">前ページを継続</option><option value="page">ページで再生</option><option value="dive">漫画の中だけ再生</option><option value="stop">停止</option></select></label>
@@ -58,6 +111,8 @@ export function openMangaEditor(doc,initial,api){
     const scene=current();scene.audio||=[];
     let cmd=scene.audio.find(a=>a.channel===channel||(channel==='se'&&a.channel==='oneshot')),scope=get(channel).value;
     if(file&&(scope==='inherit'||scope==='stop'||scope==='off'))scope='page';
+    if(!file&&!cmd?.src&&!['inherit','off','stop'].includes(scope)){status.textContent='音声ファイルを選んでください。';return;}
+    api.beforeChange?.();
     if(scope==='inherit'||scope==='off'){if(cmd)scene.audio.splice(scene.audio.indexOf(cmd),1);}
     else{
       if(!cmd){cmd={channel:channel==='se'?'oneshot':channel,volume:1};scene.audio.push(cmd);}
@@ -76,54 +131,39 @@ export function openMangaEditor(doc,initial,api){
     const scene=current();scene.text=get('words').value;scene.mangaTextEffect=get('effect').value;scene.mangaTextDive=get('scope').value==='dive';
     api.changed(index);send('ahako-manga-text',{scene:{text:scene.text,mangaTextEffect:scene.mangaTextEffect,mangaTextDive:scene.mangaTextDive}});
   }
+  get('words').onfocus=()=>api.beforeChange?.();
   get('words').oninput=updateWords;
-  for(const k of ['effect','scope'])get(k).onchange=updateWords;
+  for(const k of ['effect','scope'])get(k).onchange=()=>{api.beforeChange?.();updateWords();};
   get('page').onchange=()=>{index=Number(get('page').value);refresh();send('ahako-manga-select',{index});api.select(index);};
   get('preview').onclick=async()=>{
-    const preview=panel('読者プレビュー'),back=document.createElement('button'),reader=document.createElement('iframe');
-    back.textContent='編集に戻る';back.onclick=()=>preview.close();
-    reader.title='読者プレビュー';reader.allow='autoplay; fullscreen';preview.append(back,reader);
-    send('ahako-manga-hidden');preview.addEventListener('close',()=>send('ahako-manga-page'));
-    try{
-      const file=await api.preview();if(!preview.open)return;
-      reader.onload=()=>{
-        const input=reader.contentDocument.getElementById('localFileInput'),data=new DataTransfer();
-        data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
-      };
-      reader.src='../local-player/';
-    }catch(e){preview.close();status.textContent=e.message;}
+    send('ahako-manga-hidden');
+    try{await openReaderPreview(api.preview);}
+    catch(error){status.textContent=String(error?.message||error);}
+    const preview=[...document.querySelectorAll('dialog.manga-workspace[open]')].at(-1);
+    if(preview&&preview!==dialog)preview.addEventListener('close',()=>send('ahako-manga-page'),{once:true});
+    else send('ahako-manga-page');
   };
   get('save').onclick=api.save;get('settings').onclick=()=>dialog.close();
-  get('pages').onclick=()=>openPacker(doc,(items,cover,direction)=>{
-    const old=new Map(m.project.pages.map((p,i)=>[p.id,{page:p,scene:doc.scenes[i]}]));
-    const active=m.project.pages[index].id;
-    const rows=items.map(item=>{
-      const prev=old.get(item.originalId);
-      if(prev&&!item.blob)return prev;
-      const id=prev?.page.id||'pg-'+crypto.randomUUID(),asset='pg-'+crypto.randomUUID();
-      const src=api.asset(new File([item.blob],item.name,{type:item.blob.type}));m.resources[asset]=src;
-      const scene=prev?.scene||{id,type:'text',text:'',presentation:{display:'solo'}};
-      scene.presentation||={};scene.presentation.background={src,fit:'contain'};
-      return {scene,page:{id,title:item.name.slice(0,200),pageImage:asset,width:item.width,height:item.height}};
+  get('pages').onclick=()=>{
+    send('ahako-manga-hidden');
+    openPacker(doc,(items,cover,direction)=>{
+      api.beforeChange?.();index=applyMangaPages(doc,index,items,cover,direction,api);api.changed(index);rebuild();
     });
-    m.project.pages=rows.map(r=>r.page);doc.scenes=rows.map(r=>r.scene);m.project.readingDirection=direction;
-    if(cover){const row=rows[items.indexOf(cover)];api.cover(m.resources[row.page.pageImage]||row.scene.presentation.background.src);}
-    const used=immersiveAssetIds(m.project);for(const p of m.project.pages)used.add(p.pageImage);
-    for(const id of Object.keys(m.resources))if(!used.has(id))delete m.resources[id];
-    index=Math.max(0,m.project.pages.findIndex(p=>p.id===active));api.changed(index);rebuild();
-  });
+    const packer=[...document.querySelectorAll('dialog.manga-workspace[open]')].at(-1);
+    packer?.addEventListener('close',()=>send('ahako-manga-page'),{once:true});
+  };
   function message(e){
     if(e.source!==frame.contentWindow||e.origin!==location.origin)return;
     const d=e.data||{};
     switch(d.kind){
       case 'ahako-manga-ready':send('ahako-manga-open',{project:m.project,resources:m.resources,scenes:doc.scenes,startAt:index,author:doc.author});break;
       case 'ahako-manga-opened':send('ahako-manga-page');break;
-      case 'ahako-manga-position':index=d.index;refresh();api.select(index);break;
+      case 'ahako-manga-position':if(Number.isInteger(d.index)&&d.index>=0&&d.index<m.project.pages.length){index=d.index;refresh();api.select(index);}break;
       case 'ahako-manga-error':status.textContent=d.message;break;
       case 'ahako-manga-front':dialog.close();break;
       case 'ahako-manga-edge-settle':send('ahako-manga-edge-done');if(d.commit)status.textContent=d.edge==='ending'?'読了':'表紙';break;
     }
   }
-  window.addEventListener('message',message);dialog.addEventListener('close',()=>{window.removeEventListener('message',message);api.select(index);});
+  window.addEventListener('message',message);dialog.addEventListener('close',()=>{window.removeEventListener('message',message);api.select(index);api.closed?.(index);});
   rebuild();
 }
