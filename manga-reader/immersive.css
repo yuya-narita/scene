@@ -89,3 +89,7 @@ main {
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 #zoom{padding:0;max-width:none;max-height:none;width:100%;height:100%;border:0;background:#111;color:white}#zoom[open]{display:flex;flex-direction:column}#zoom button{align-self:flex-end;padding:10px}#zoom div{overflow:auto;flex:1;min-height:0}#zoom img{display:block;max-width:none}
+
+#pageWords,#swipeGuide{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;background:#101010d9;color:white;border-radius:5px;padding:.55em .85em;text-align:center}
+#pageWords{bottom:12%;white-space:pre-wrap;max-width:88%;width:max-content;font:1.05rem/1.55 serif}#swipeGuide{bottom:4%;font-size:.8rem;white-space:nowrap}
+#soundToggle{background:transparent;color:inherit;border:0;padding:8px}

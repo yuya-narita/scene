@@ -5634,31 +5634,7 @@ async function makeStoreZip(entries,onProgress=null){
         return;
       }
 
-      if(parsed?.extensions?.ahakoManga && !mangaSettings){
-        entries.clear();
-        const dialog=document.querySelector('#mangaPreviewDialog');
-        const frame=document.createElement('iframe');
-        frame.title='あ箱 漫画Player';
-        frame.allowFullscreen=true;
-        frame.addEventListener('load',()=>{
-          const input=frame.contentDocument.getElementById('localFileInput');
-          if(!input)return;
-          const transfer=new DataTransfer();
-          transfer.items.add(file);
-          input.files=transfer.files;
-          input.dispatchEvent(new Event('change',{bubbles:true}));
-        },{once:true});
-        frame.src='../local-player/';
-        const settings=dialog.querySelector('[data-manga-settings]');
-        settings.onclick=()=>{
-          dialog.close();
-          importScenePackage(file,{fileHandle,recentId,preserveDrafts,mangaSettings:true});
-        };
-        dialog.append(frame);
-        dialog.addEventListener('close',()=>frame.remove(),{once:true});
-        dialog.showModal();
-        return;
-      }
+      mangaSettings=Boolean(parsed?.extensions?.ahakoManga);
 
       const studioStateBytes=entries.get('studio-state.json');
       let studioState=null;
@@ -5750,7 +5726,7 @@ async function makeStoreZip(entries,onProgress=null){
       // have already been restored successfully.
       try{
         if(mangaSettings){
-          setProjectIoStatus('漫画の出版設定を開きました。作品情報と販売設定を確認して「公開」を押してください。');
+          await openMangaDesk(selectedSceneIndex);
         }else openPlayer({from:'easy',startAt:selectedSceneIndex});
       }catch(playerError){
         console.error('Scene Package imported, but Live Studio startup failed',playerError);
@@ -7664,6 +7640,7 @@ async function makeStoreZip(entries,onProgress=null){
   }
 
   function syncEasyPublishButton(){
+    $('#mangaEditButton').hidden=!workingDocument?.extensions?.ahakoManga;
     const btn=$('#easyPublishButton');
     if(!btn)return;
     const hasSource=Boolean(bodyInput?.value.trim() || workingDocument?.scenes?.length);
@@ -8394,7 +8371,28 @@ async function makeStoreZip(entries,onProgress=null){
     }
   }
   function getDocumentForPlayback(){ return normalizeAbsoluteCues(clone(workingDocument || buildSceneDocument())); }
+  async function openMangaDesk(index){
+    const doc=workingDocument;
+    if(!doc?.extensions?.ahakoManga)return;
+    syncEasyShellToWorkingDocument();
+    const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-studio-1');
+    openMangaEditor(doc,index,{
+      select(i){selectedSceneIndex=i;},
+      changed(i){selectedSceneIndex=i;scheduleDraftSave(100);},
+      asset(file){const url=URL.createObjectURL(file);registerAsset(url,file,file.name);return url;},
+      cover(url){coverImageUrl=url;doc.cover={...doc.cover,src:url};updateCoverPreview();},
+      preview:async()=>{const {blob}=await buildScenePackage(doc);return new File([blob],'preview.scene',{type:'application/zip'});},
+      save:()=>exportScenePackage({},doc)
+    });
+  }
+  $('#newMangaButton').onclick=async()=>{
+    closeEasyMenu();
+    const {openPacker}=await import('./manga-workspace.mjs?v=manga-studio-1');
+    openPacker(null,file=>importScenePackage(file));
+  };
+  $('#mangaEditButton').onclick=()=>openMangaDesk(selectedSceneIndex);
   function openPlayer({from='easy', startAt=0}={}){
+    if(workingDocument?.extensions?.ahakoManga)return openMangaDesk(startAt);
     if(from==='easy'){
       ensureWorkingDocumentFromEasy();
       syncEasyShellToWorkingDocument();
