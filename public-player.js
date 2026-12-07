@@ -499,7 +499,7 @@
     intro?.style.setProperty('--public-cover-font',families[doc?.cover?.fontFamily]||families.serif);
     if(introCover){
       introCover.style.backgroundImage=src?`url("${src.replace(/"/g,'\\"')}")`:'none';
-      introCover.style.backgroundSize=doc?.cover?.fit==='contain'?'contain':'cover';
+      introCover.style.backgroundSize=doc?.extensions?.ahakoManga ? (doc.cover?.imageFit==='cover'?'cover':'contain') : (doc?.cover?.fit==='contain'?'contain':'cover');
       introCover.style.backgroundPosition=doc?.cover?.position||'center';
     }
     if(introCoverDim)introCoverDim.style.opacity=src?'1':'0';

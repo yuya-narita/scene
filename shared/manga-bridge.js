@@ -50,6 +50,7 @@
       ? url.pathname.startsWith(workAssets.pathname)
       : url.protocol === 'blob:'))) {
       cover.style.backgroundImage = `url(${JSON.stringify(url.href)})`;
+      cover.style.backgroundSize=doc.cover?.imageFit==='cover'?'cover':'contain';
       intro.classList.add('has-manga-cover');
     }
     part(intro, 'publicIntroTitle').textContent = doc.title || '漫画';
