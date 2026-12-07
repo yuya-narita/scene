@@ -28,7 +28,7 @@ function render(){
     button('表紙',()=>{cover=page;render();}).setAttribute('aria-pressed',String(page===cover));
     button('←',()=>move(i,i-1),i===0).ariaLabel='前へ移動';
     button('→',()=>move(i,i+1),i===pages.length-1).ariaLabel='後へ移動';
-    button('差替',()=>{replacing=page;el('replace').click();},!!page.immersive);
+    button('差替',()=>{replacing=page;el('replace').click();});
     button('削除',()=>{pages.splice(i,1);if(cover===page)cover=pages[0];render();});
     list.append(card);
   });
@@ -66,7 +66,6 @@ async function loadScene(file){
 async function importFiles(files){
   if(!files.length)return '';
   if(files.some(f=>/\.scene$/i.test(f.name))){
-    if(window.configureStudioPacker&&el('title').readOnly)throw Error('別の作品はStudioから開いてください。');
     if(files.length!==1)throw Error('.sceneは1冊ずつ開いてください。');
     if(pages.length&&!confirm('編集中の原稿を閉じて、この作品を開きますか？'))return '';
     await loadScene(files[0]);return '作品を開きました。';
@@ -82,14 +81,14 @@ async function importFiles(files){
     else throw Error('未対応の形式です。 '+file.name);
   }
   if(!sources.length)throw Error('画像が見つかりません。');
-  let size=pages.reduce((sum,p)=>sum+(p.blob?.size||0),0);
+  let size=pages.reduce((sum,p)=>sum+p.blob.size,0);
   checkLimit(pages.length+sources.length,size);
   const added=[];
   for(const {name,read} of sources.sort((a,b)=>compare.compare(a.name,b.name))){
     const bytes=await read();size+=bytes.length;checkLimit(pages.length+sources.length,size);
     added.push(await inspectImage(name,bytes));
   }
-  pages.push(...added);if(!el('title').readOnly)cover??=pages[0];
+  pages.push(...added);cover??=pages[0];
   if(!el('title').value)el('title').value=files[0].name.replace(/\.[^.]+$/,'').slice(0,200);
   render();return added.length+'ページ追加しました。';
 }
@@ -115,9 +114,9 @@ el('replace').onchange=e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
   run(async()=>{
     const i=pages.indexOf(replacing);if(i<0)throw Error('ページを選び直してください。');
-    checkLimit(pages.length,pages.reduce((n,p)=>n+(p.blob?.size||0),0)-(replacing.blob?.size||0)+file.size);
+    checkLimit(pages.length,pages.reduce((n,p)=>n+p.blob.size,0)-replacing.blob.size+file.size);
     const p=await inspectImage(file.name,new Uint8Array(await file.arrayBuffer()));
-    p.originalId=replacing.originalId;if(cover===replacing)cover=p;pages[i]=p;render();return 'ページを差し替えました。';
+    if(cover===replacing)cover=p;pages[i]=p;render();return 'ページを差し替えました。';
   });
 };
 el('save').onclick=()=>run(async()=>{
@@ -137,22 +136,3 @@ el('preview').onclick=()=>run(async()=>{
 el('close').onclick=()=>reader.close();
 reader.onclose=()=>{frame.onload=null;frame.src='about:blank';};
 render();
-
-if(parent!==window&&new URLSearchParams(location.search).has('studio')){
-  window.configureStudioPacker=({items,doc,apply})=>{
-    if(items){
-      pages=items;cover=null;
-      el('title').value=doc.title;el('author').value=doc.author||'';
-      el('title').readOnly=el('author').readOnly=true;
-      el('direction').value=doc.extensions.ahakoManga.project.readingDirection||'rtl';
-      el('files').accept='.jpg,.jpeg,.png,.webp,.zip,.cbz';
-    }
-    el('preview').hidden=true;
-    el('save').textContent=items?'ページ構成を反映':'漫画を編集';
-    el('save').onclick=()=>run(async()=>{
-      if(items)await apply(pages,cover,el('direction').value);
-      else await apply(await pack());
-    });
-    render();
-  };
-}

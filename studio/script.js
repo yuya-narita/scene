@@ -184,11 +184,6 @@ let ahakoYoutubeSession541a = null;
   let endingQuickTarget='center';
   let coverImageUrl = '';
   let coverImageFileName = '';
-  let pendingCoverFit;
-  function currentCoverFit(){
-    const doc=workingDocument;
-    return pendingCoverFit || doc?.cover?.imageFit || (doc?.extensions?.ahakoManga?'contain':doc?.cover?.fit==='contain'?'contain':'cover');
-  }
   let coverPositionX = 50;
   let coverPositionY = 50;
   let coverPositionBeforeEdit = {x:50,y:50};
@@ -1626,7 +1621,6 @@ let ahakoYoutubeSession541a = null;
       if(!item?.blob)continue;
       const url=URL.createObjectURL(item.blob);map.set(item.url,url);registerAsset(url,item.blob,item.name||'asset');
     }
-    pendingCoverFit=undefined;
     workingDocument=row.document?replaceAssetRefs(clone(row.document),map):null;
     coverStartMode=workingDocument?.cover?.startMode==='comic'?'comic':'scene';
     coverStartTrigger=normalizeCoverStartTrigger(workingDocument?.cover?.startTrigger);
@@ -2167,7 +2161,7 @@ let ahakoYoutubeSession541a = null;
   async function startNewDraft(){
     requestPersistentDraftStorage();
     if(!await prepareWorkReplacement())return false;
-    workingDocument=null;pendingCoverFit=undefined;coverStartMode='scene';coverStartTrigger='tap';relayEnabled=true;refreshRelayPolicyUI();if(ownCopyEnabledInput){ownCopyEnabledInput.checked=true;ownCopyEnabledInput.disabled=true;}if(commerceModeFree)commerceModeFree.checked=true;if(commerceModePurchase)commerceModePurchase.checked=false;if(commerceModeLocked)commerceModeLocked.checked=false;if(commerceSupportEnabled)commerceSupportEnabled.checked=false;if(commerceAmountInput)commerceAmountInput.value='100';renderCommercePriceUI();easySourceDirty=true;protectedResplitPending=false;selectedSceneIndex=0;autoRecProgress={nextIndex:0,recordedCount:0};
+    workingDocument=null;coverStartMode='scene';coverStartTrigger='tap';relayEnabled=true;refreshRelayPolicyUI();if(ownCopyEnabledInput){ownCopyEnabledInput.checked=true;ownCopyEnabledInput.disabled=true;}if(commerceModeFree)commerceModeFree.checked=true;if(commerceModePurchase)commerceModePurchase.checked=false;if(commerceModeLocked)commerceModeLocked.checked=false;if(commerceSupportEnabled)commerceSupportEnabled.checked=false;if(commerceAmountInput)commerceAmountInput.value='100';renderCommercePriceUI();easySourceDirty=true;protectedResplitPending=false;selectedSceneIndex=0;autoRecProgress={nextIndex:0,recordedCount:0};
     if(commerceFirstRead)commerceFirstRead.checked=false;
     await clearWorkingDraftCache();
     currentDraftId=createDraftId();localStorage.setItem(DRAFT_LAST_KEY,currentDraftId);
@@ -2356,7 +2350,7 @@ let ahakoYoutubeSession541a = null;
       if(/^blob:/i.test(url)){try{URL.revokeObjectURL(url);}catch(_){}}
       assetRegistry.delete(url);
     });
-    workingDocument=null;pendingCoverFit=undefined;
+    workingDocument=null;
     coverImageUrl='';coverImageFileName='';coverLogoUrl='';coverLogoFileName='';cinemaBackgroundUrl='';
     const backgroundPreview=$('#cinemaBackgroundPreview');
     if(backgroundPreview){backgroundPreview.style.backgroundImage='';backgroundPreview.hidden=true;}
@@ -3079,7 +3073,7 @@ let ahakoYoutubeSession541a = null;
     const bg=coverPreview.querySelector('.cover-preview-bg');
     if(bg){
       bg.style.backgroundImage=coverImageUrl ? `url("${coverImageUrl}")` : 'none';
-      bg.style.backgroundSize=currentCoverFit();
+      bg.style.backgroundSize='cover';
       bg.style.backgroundPosition=coverPositionCss(studioPreviewDevice);
     }
     coverPreview.classList.toggle('has-image',Boolean(coverImageUrl));
@@ -3215,8 +3209,8 @@ let ahakoYoutubeSession541a = null;
     if(coverPath){
       manifest.cover={
         image:coverPath,
-        fit:doc.cover?.fit||'cover',
-        position:doc.cover?.position||'center'
+        fit:'cover',
+        position:'center'
       };
     }
     return manifest;
@@ -3462,7 +3456,7 @@ let ahakoYoutubeSession541a = null;
       studio:{ commerceDraft:{ schemaVersion:'1', mode:commerceModeLocked?.checked?'locked':(commerceModePurchase?.checked?'purchase':(commerceSupportEnabled?.checked?'reader_price':'copy')), currency:'JPY', ...((commerceModePurchase?.checked||commerceModeLocked?.checked)?{amount:Math.floor(Number(commerceAmountInput?.value||100))}:{amount:100}), ...(commerceModeLocked?.checked?{lockScene:Math.max(2,Math.floor(Number(commerceLockSceneInput?.value||2)))}:{}) } },
       cover:{
         startMode:coverStartMode==='comic'?'comic':'scene',startTrigger:coverStartTrigger,
-        ...(coverImageUrl?{src:coverImageUrl,fit:currentCoverFit(),imageFit:currentCoverFit(),position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),
+        ...(coverImageUrl?{src:coverImageUrl,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),
         ...(coverLogoUrl?{logo:{src:coverLogoUrl,_editorFileName:coverLogoFileName}}:{}),
         fontFamily:coverFontFamily,
         ...(workingDocument?.cover?.backgroundVideo?.src?{backgroundVideo:clone(workingDocument.cover.backgroundVideo)}:{}),
@@ -3932,7 +3926,7 @@ let ahakoYoutubeSession541a = null;
     const preservedCoverDraw=workingDocument.cover?.draw;
     const preservedCoverStyles=clone(workingDocument.cover?.styles||{});
     const preservedCoverVisibility=clone(workingDocument.cover?.visibility||{});
-    workingDocument.cover={...(workingDocument.cover?.backgroundVideo?.src?{backgroundVideo:clone(workingDocument.cover.backgroundVideo)}:{}),...(preservedCoverDraw?{draw:preservedCoverDraw}:{}),...(coverImageUrl?{src:coverImageUrl,fit:currentCoverFit(),imageFit:currentCoverFit(),position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),...(coverLogoUrl?{logo:{src:coverLogoUrl,_editorFileName:coverLogoFileName}}:{}),fontFamily:coverFontFamily,startMode:coverStartMode==='comic'?'comic':'scene',startTrigger:coverStartTrigger,...(Object.keys(preservedCoverStyles).length?{styles:preservedCoverStyles}:{}),...(Object.keys(preservedCoverVisibility).length?{visibility:preservedCoverVisibility}:{})};
+    workingDocument.cover={...(workingDocument.cover?.backgroundVideo?.src?{backgroundVideo:clone(workingDocument.cover.backgroundVideo)}:{}),...(preservedCoverDraw?{draw:preservedCoverDraw}:{}),...(coverImageUrl?{src:coverImageUrl,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()}:{}),...(coverLogoUrl?{logo:{src:coverLogoUrl,_editorFileName:coverLogoFileName}}:{}),fontFamily:coverFontFamily,startMode:coverStartMode==='comic'?'comic':'scene',startTrigger:coverStartTrigger,...(Object.keys(preservedCoverStyles).length?{styles:preservedCoverStyles}:{}),...(Object.keys(preservedCoverVisibility).length?{visibility:preservedCoverVisibility}:{})};
     workingDocument.ending=endingFromEasy();
   }
 
@@ -5274,7 +5268,7 @@ async function makeStoreZip(entries,onProgress=null){
         title:packaged.title||'Untitled', author:packaged.author||'',
         language:packaged.language||'und', entry:'scene.json'
       };
-      if(coverPath)manifest.cover={image:coverPath,fit:packaged.cover?.fit||'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
+      if(coverPath)manifest.cover={image:coverPath,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
     }
 
     entries.unshift(
@@ -5634,7 +5628,31 @@ async function makeStoreZip(entries,onProgress=null){
         return;
       }
 
-      mangaSettings=Boolean(parsed?.extensions?.ahakoManga);
+      if(parsed?.extensions?.ahakoManga && !mangaSettings){
+        entries.clear();
+        const dialog=document.querySelector('#mangaPreviewDialog');
+        const frame=document.createElement('iframe');
+        frame.title='あ箱 漫画Player';
+        frame.allowFullscreen=true;
+        frame.addEventListener('load',()=>{
+          const input=frame.contentDocument.getElementById('localFileInput');
+          if(!input)return;
+          const transfer=new DataTransfer();
+          transfer.items.add(file);
+          input.files=transfer.files;
+          input.dispatchEvent(new Event('change',{bubbles:true}));
+        },{once:true});
+        frame.src='../local-player/';
+        const settings=dialog.querySelector('[data-manga-settings]');
+        settings.onclick=()=>{
+          dialog.close();
+          importScenePackage(file,{fileHandle,recentId,preserveDrafts,mangaSettings:true});
+        };
+        dialog.append(frame);
+        dialog.addEventListener('close',()=>frame.remove(),{once:true});
+        dialog.showModal();
+        return;
+      }
 
       const studioStateBytes=entries.get('studio-state.json');
       let studioState=null;
@@ -5705,7 +5723,7 @@ async function makeStoreZip(entries,onProgress=null){
         coverImageFileName=manifest.cover.image.split('/').pop()||'cover';
         coverImageUrl=materializePackageAsset(entries,assetsByPath,manifest.cover.image,coverImageFileName);
         setCoverPositionFromValue(manifest?.cover?.position||'center center',manifest?.cover?.positions);
-        doc.cover={src:coverImageUrl,fit:currentCoverFit(),imageFit:currentCoverFit(),position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
+        doc.cover={src:coverImageUrl,fit:'cover',position:coverPositionCss('phone'),positions:coverPositionsForDocument()};
         updateCoverPreview();
       } else {
         coverImageUrl=''; coverImageFileName=''; setCoverPositionFromValue('center center'); updateCoverPreview();
@@ -5726,7 +5744,7 @@ async function makeStoreZip(entries,onProgress=null){
       // have already been restored successfully.
       try{
         if(mangaSettings){
-          await openMangaDesk(selectedSceneIndex);
+          setProjectIoStatus('漫画の出版設定を開きました。作品情報と販売設定を確認して「公開」を押してください。');
         }else openPlayer({from:'easy',startAt:selectedSceneIndex});
       }catch(playerError){
         console.error('Scene Package imported, but Live Studio startup failed',playerError);
@@ -5783,7 +5801,6 @@ async function makeStoreZip(entries,onProgress=null){
     el.textContent=message||''; el.classList.toggle('is-error',Boolean(error));
   }
   function restoreEasyStateFromDocument(doc){
-    pendingCoverFit=undefined;
     coverStartMode=doc?.cover?.startMode==='comic'?'comic':'scene';
     coverStartTrigger=normalizeCoverStartTrigger(doc?.cover?.startTrigger);
     relayEnabled=relayPolicyEnabled(doc);
@@ -7640,7 +7657,6 @@ async function makeStoreZip(entries,onProgress=null){
   }
 
   function syncEasyPublishButton(){
-    $('#mangaEditButton').hidden=!workingDocument?.extensions?.ahakoManga;
     const btn=$('#easyPublishButton');
     if(!btn)return;
     const hasSource=Boolean(bodyInput?.value.trim() || workingDocument?.scenes?.length);
@@ -8371,28 +8387,7 @@ async function makeStoreZip(entries,onProgress=null){
     }
   }
   function getDocumentForPlayback(){ return normalizeAbsoluteCues(clone(workingDocument || buildSceneDocument())); }
-  async function openMangaDesk(index){
-    const doc=workingDocument;
-    if(!doc?.extensions?.ahakoManga)return;
-    syncEasyShellToWorkingDocument();
-    const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-studio-1');
-    openMangaEditor(doc,index,{
-      select(i){selectedSceneIndex=i;},
-      changed(i){selectedSceneIndex=i;scheduleDraftSave(100);},
-      asset(file){const url=URL.createObjectURL(file);registerAsset(url,file,file.name);return url;},
-      cover(url){coverImageUrl=url;doc.cover={...doc.cover,src:url};updateCoverPreview();},
-      preview:async()=>{const {blob}=await buildScenePackage(doc);return new File([blob],'preview.scene',{type:'application/zip'});},
-      save:()=>exportScenePackage({},doc)
-    });
-  }
-  $('#newMangaButton').onclick=async()=>{
-    closeEasyMenu();
-    const {openPacker}=await import('./manga-workspace.mjs?v=manga-studio-1');
-    openPacker(null,file=>importScenePackage(file));
-  };
-  $('#mangaEditButton').onclick=()=>openMangaDesk(selectedSceneIndex);
   function openPlayer({from='easy', startAt=0}={}){
-    if(workingDocument?.extensions?.ahakoManga)return openMangaDesk(startAt);
     if(from==='easy'){
       ensureWorkingDocumentFromEasy();
       syncEasyShellToWorkingDocument();
@@ -9697,7 +9692,7 @@ async function makeStoreZip(entries,onProgress=null){
       // authors never have to leave/re-enter the cover to see a selected image.
       if(player?.els?.coverBg){
         player.els.coverBg.style.backgroundImage=`url(\"${coverImageUrl.replace(/\"/g,'\\\"')}\")`;
-        player.els.coverBg.style.backgroundSize=currentCoverFit();
+        player.els.coverBg.style.backgroundSize='cover';
         player.els.coverBg.style.backgroundPosition=coverPositionCss(studioPreviewDevice);
       }
       syncEasyPublishButton();scheduleDraftSave(80);
@@ -9958,7 +9953,6 @@ async function makeStoreZip(entries,onProgress=null){
   }
   function renderCoverPositionStage(){
     if(!coverPositionStage)return;
-    document.getElementById('coverFitField').style.display=positionEditorMode==='cover'?'block':'none';
     const src=activePositionEditorImage();
     const videoMode=positionEditorMode==='background' && sceneBackgroundPositionContext?.sourceVideo;
     if(videoMode){
@@ -9968,10 +9962,8 @@ async function makeStoreZip(entries,onProgress=null){
     }
     coverPositionStage.style.backgroundImage=src?`url("${src}")`:'none';
     coverPositionStage.style.backgroundPosition=positionPairCss({x:coverPositionX,y:coverPositionY});
-    if(positionEditorMode==='cover')coverPositionStage.style.backgroundSize=document.getElementById('coverFit').value;
-    else coverPositionStage.style.backgroundSize=sceneBackgroundPositionContext?.background?.fit||sceneBackgroundPositionContext?.sourceFit||'cover';
+    if(positionEditorMode==='background')coverPositionStage.style.backgroundSize=sceneBackgroundPositionContext?.background?.fit||sceneBackgroundPositionContext?.sourceFit||'cover';
   }
-  document.getElementById('coverFit').addEventListener('change',renderCoverPositionStage);
   function storeActiveCoverPosition(){
     if(positionEditorMode==='cover')coverPositions[coverPositionDevice]={x:coverPositionX,y:coverPositionY};
   }
@@ -10006,7 +9998,6 @@ async function makeStoreZip(entries,onProgress=null){
   function openCoverPositionEditor(){
     if(!coverPositionDialog||!coverImageUrl)return;
     restoreCoverPositionDialog();
-    document.getElementById('coverFit').value=currentCoverFit();
     positionEditorMode='cover';
     sceneBackgroundPositionContext=null;
     coverPositionBeforeEdit={x:coverPositionX,y:coverPositionY,positions:clone(coverPositions)};
@@ -10171,7 +10162,7 @@ async function makeStoreZip(entries,onProgress=null){
       return;
     }
 
-    if(save){pendingCoverFit=document.getElementById('coverFit').value;storeActiveCoverPosition();}
+    if(save)storeActiveCoverPosition();
     else{
       if(coverPositionBeforeEdit.positions)coverPositions=clone(coverPositionBeforeEdit.positions);
       coverPositionX=coverPositionBeforeEdit.x;coverPositionY=coverPositionBeforeEdit.y;
@@ -10192,7 +10183,7 @@ async function makeStoreZip(entries,onProgress=null){
     // Cover position edits must be visible on the real Live Preview immediately.
     if(player?.els?.coverBg){
       player.els.coverBg.style.backgroundImage=coverImageUrl?`url(\"${coverImageUrl.replace(/\"/g,'\\\"')}\")`:'none';
-      player.els.coverBg.style.backgroundSize=currentCoverFit();
+      player.els.coverBg.style.backgroundSize='cover';
       player.els.coverBg.style.backgroundPosition=coverPositionCss(studioPreviewDevice);
     }
     if(save)scheduleDraftSave(80);

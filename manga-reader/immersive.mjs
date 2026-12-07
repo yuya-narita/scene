@@ -1,19 +1,8 @@
-import {pageEffects} from './page-effects.mjs';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-publish-2';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
 import {ImmersiveRender} from './immersive-render.mjs?v=manga-publish-2';
 
 const el=id=>document.getElementById(id);
-const fx=pageEffects(el('pageWords'),el('soundToggle'));
-let bodyVisible=false,guideShown=false;
-function beginReading(){
-  bodyVisible=true;fx.page(pageIndex);
-  if(!guideShown&&pageIndex===0){
-    guideShown=true;const guide=el('swipeGuide');
-    guide.textContent=(forward===1?'右':'左')+'へスワイプで次のページ';
-    guide.hidden=false;setTimeout(()=>guide.hidden=true,2200);
-  }
-}
 const stage=el('stage'),view=el('view'),surface=el('pageSurface'),previewCanvas=el('pagePreview');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let project, page, renderer, preview, end, pageIndex=0, holdUntil=0;
@@ -27,7 +16,6 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 let pageSwipe=null, settling=false, skipPortalClick=false;
 
 function draw() {
-  if(active)fx.position(progress);
   renderer.draw(active?progress:readPhase,reduced.matches);
   stage.dataset.position=active?String(progress):'0';
   if(!active&&!page.pageImage){
@@ -44,7 +32,7 @@ function setAuto(value){
   el('auto').setAttribute('aria-pressed',String(value));
 }
 function activeUI(value) {
-  active=value;fx.dive(value);if(value)el('swipeGuide').hidden=true;
+  active=value;
   stage.classList.toggle('spatial',value);
   el('routeControls').hidden=!value;
   el('pageControls').hidden=value;
@@ -298,7 +286,7 @@ function preloadNeighbors(){
 }
 function changePage(index,focus=true){
   if(!project.pages[index])return;
-  pageIndex=index;if(bodyVisible)fx.page(index);el('swipeGuide').hidden=true;
+  pageIndex=index;
   send('ahako-manga-position',{index});
   page=project.pages[index];
   preloadNeighbors();
@@ -321,17 +309,10 @@ onTap(el('previousPage'),()=>turnPage(-1));
 onTap(el('nextPage'),()=>turnPage(1));
 window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==parent||!page)return;
-  if(event.data?.kind==='ahako-manga-select'&&Number.isInteger(event.data.index)){changePage(event.data.index,false);return;}
-  if(event.data?.kind==='ahako-manga-hidden'){fx.hide();bodyVisible=false;return;}
-  if(event.data?.kind==='ahako-manga-text'){fx.words(event.data.scene);return;}
-  if(event.data?.kind==='ahako-manga-effects'){
-    fx.hide();fx.load(event.data.scenes);if(bodyVisible){fx.page(pageIndex);fx.dive(active);}return;
-  }
   if(event.data?.kind==='ahako-manga-edge-done')settling=false;
   if(event.data?.kind==='ahako-manga-rewind')changePage(0,false);
   if(event.data?.kind!=='ahako-manga-page')return;
   if(event.data.rewind)changePage(0);
-  beginReading();
   resize();
   el('closeBook').focus({preventScroll:true,focusVisible:false});
 });
@@ -345,7 +326,6 @@ async function start(event){
   window.removeEventListener('message',start);
   try{
     project=parseImmersive(JSON.stringify(event.data.project));
-    fx.load(event.data.scenes);
     forward=project.readingDirection==='ltr'?-1:1;
     if(forward===-1){
       const nav=el('pageControls');
@@ -392,5 +372,3 @@ onTap(el('magnify'),()=>{
 });
 zoom.querySelector('button').onclick=()=>zoom.close();
 zoom.onclose=()=>zoom.querySelector('img').removeAttribute('src');
-
-window.addEventListener('pagehide',()=>fx.hide());

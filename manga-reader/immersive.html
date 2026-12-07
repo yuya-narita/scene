@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>あ箱 漫画 Player</title>
 <link rel="stylesheet" href="../scene-player-core.css?v=20261109-card-frame-v8-delay-reveal1">
-<link rel="stylesheet" href="immersive.css?v=manga-studio-1">
+<link rel="stylesheet" href="immersive.css?v=manga-publish-2">
 </head>
 <body class="sp-core">
 <header class="sp-header">
@@ -14,7 +14,7 @@
     <span id="author" class="sp-author"></span>
     <span id="workTitle" class="sp-title"></span>
   </div>
-<button id="soundToggle" type="button" aria-label="音の切り替え" aria-pressed="false" hidden>♪</button></header>
+</header>
 <main>
   <div class="stage" id="stage" aria-label="漫画ページと教室の空間">
     <canvas id="pagePreview" aria-hidden="true" hidden></canvas>
@@ -22,9 +22,7 @@
       <canvas id="view" aria-label="漫画ページ" aria-describedby="transcript"></canvas>
       <button id="portal" type="button" aria-label="教室のコマに入る" hidden></button>
       <span class="portal-cue" id="cue" hidden>中に入る ↗</span>
-      <div id="pageWords" hidden></div>
     </div>
-    <span id="swipeGuide" hidden></span>
     <p id="loading" role="status">原稿を開いています…</p>
   </div>
   <nav id="pageControls" aria-label="ページ送り" hidden>
@@ -41,6 +39,6 @@
 </main>
 <dialog id="zoom"><button type="button">全景に戻る</button><div><img alt=""></div></dialog>
 <p id="transcript" class="sr-only"></p>
-<script type="module" src="immersive.mjs?v=manga-studio-1"></script>
+<script type="module" src="immersive.mjs?v=manga-publish-2"></script>
 </body>
 </html>
