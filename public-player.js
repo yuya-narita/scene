@@ -403,6 +403,7 @@
   }
 
   function showError(error) {
+    window.AhakoMangaBridge?.stopEndingAudio?.();
     document.documentElement.classList.remove('public-book-loading');
     setShelfReturnReading(false);
     console.error(error);
@@ -1721,6 +1722,7 @@
   }
 
   function stopForExit() {
+    window.AhakoMangaBridge?.stopEndingAudio?.();
     if (player) {
       const exitingPlayer = player;
       fadePublicAudio();
@@ -1838,6 +1840,7 @@
       const resources=Object.fromEntries(Object.entries(manga.resources).filter(([id])=>used.has(id)));
       const shown=await window.AhakoMangaBridge.open({...doc,scenes:doc.scenes.slice(0,limit),extensions:{ahakoManga:{...manga,resources,project:{...manga.project,pages}}}},{
         source:new URL(source(),location.href).href,startAt,skipCover,
+        allowEndingAudio:!rereadPreview&&!commercePreviewLocked(doc),
         onPage(index){if(!rereadPreview)try{localStorage.setItem(storageKey(),String(index));}catch(_){}},
         onClose(){if(skipCover)returnToCover();else location.assign(new URL('./bookstore/manga/',location.href));},
         onEnd(){
@@ -1852,7 +1855,13 @@
     }catch(error){showError(error);}finally{mangaOpening=false;}
   }
   async function ensurePlayer(startAt = 0) {
-    if(documentData?.extensions?.ahakoManga)return openHostedManga(rereadPreview?0:startAt,true);
+    if(documentData?.extensions?.ahakoManga){
+      if(!mangaOpening){
+        window.AhakoMangaBridge?.stopEndingAudio?.();
+        if(!rereadPreview&&!commercePreviewLocked(documentData))window.AhakoMangaBridge?.prepareEndingAudio?.(documentData)?.prime();
+      }
+      return openHostedManga(rereadPreview?0:startAt,true);
+    }
     if(rereadPreview){
       const count=rereadSceneCount();
       if(count===0){showRereadOffer();return;}
@@ -1959,6 +1968,7 @@
 
 
   function showIntro() {
+    window.AhakoMangaBridge?.stopEndingAudio?.();
     sceneReachReady=false;void sceneReachTracker?.flush();
     intro.dataset.startTrigger=['center','bottom','tap'].includes(documentData?.cover?.startTrigger)?documentData.cover.startTrigger:'bottom';
     setShelfReturnReading(false);

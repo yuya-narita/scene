@@ -30,6 +30,67 @@
     }));
   }
 
+  // Ending media is owned by the outer reader, not the page iframe. The
+  // hosted reader removes its manga dialog before showing the commerce shell.
+  let endingSession = null;
+  function stopEndingAudio(){
+    endingSession?.dispose();
+    endingSession=null;
+  }
+  function prepareEndingAudio(doc){
+    stopEndingAudio();
+    const items=[];
+    for(const cmd of doc?.ending?.audio||[]){
+      if(cmd?.channel!=='oneshot'||!cmd.src||!['play','start'].includes(cmd.action||'play'))continue;
+      let url;try{url=new URL(cmd.src,location.href);}catch{continue;}
+      if(!((url.origin===location.origin&&['http:','https:','blob:'].includes(url.protocol))||
+        (url.origin===apiOrigin&&url.pathname.startsWith('/asset/'))))continue;
+      const audio=new Audio(url.href);audio.preload='auto';audio.loop=false;
+      audio.volume=Math.max(0,Math.min(1,Number.isFinite(Number(cmd.volume))?Number(cmd.volume):1));
+      items.push({audio,cmd,primed:false,priming:false});
+    }
+    let active=false,disposed=false,epoch=0,button=null;
+    function prime(){
+      if(active||disposed)return;
+      for(const item of items){
+        if(item.primed||item.priming)continue;
+        const a=item.audio;item.priming=true;a.muted=true;
+        const token=epoch;
+        Promise.resolve(a.play()).then(()=>{
+          if(disposed||active||token!==epoch)return;
+          a.pause();try{a.currentTime=0;}catch{}item.primed=true;
+        }).catch(()=>{}).finally(()=>{item.priming=false;if(!active)a.muted=false;});
+      }
+    }
+    function stop(){
+      active=false;epoch++;button?.remove();button=null;
+      for(const {audio:a} of items){a.pause();a.muted=false;try{a.currentTime=0;}catch{}}
+    }
+    function play(screen){
+      if(active||disposed||!items.length)return;
+      active=true;const token=++epoch;
+      function retry(item){
+        const a=item.audio;a.muted=false;
+        try{a.currentTime=Math.max(0,Number(item.cmd.startAt)||0);}catch{}
+        return Promise.resolve(a.play()).then(()=>{item.blocked=false;}).catch(()=>{if(active&&token===epoch)item.blocked=true;});
+      }
+      function offer(){
+        if(!active||token!==epoch||!items.some(i=>i.blocked))return;
+        if(!button){
+          button=document.createElement('button');button.type='button';button.textContent='♪ エンディング曲を再生';
+          button.style.cssText='position:absolute;top:16px;right:16px;z-index:20;padding:10px 14px;border-radius:20px;background:#222;color:#fff;border:1px solid #aaa;';
+          button.onclick=()=>{Promise.all(items.filter(i=>i.blocked).map(retry)).then(()=>{if(!items.some(i=>i.blocked)){button?.remove();button=null;}});};
+          screen.append(button);
+        }
+      }
+      Promise.all(items.map(retry)).then(offer);
+    }
+    function dispose(){stop();disposed=true;for(const {audio:a} of items){a.removeAttribute('src');a.load();}}
+    endingSession={source:doc?.ending,prime,play,stop,dispose};
+    return endingSession;
+  }
+  window.addEventListener('pagehide',stopEndingAudio);
+
   function clonePlayerSection(id) {
     const section = document.getElementById(id).cloneNode(true);
     section.removeAttribute('id');
@@ -76,10 +137,12 @@
     return {intro,ending,hint,toCover};
   }
 
-  async function open(doc, {source,onClose,onEnd,onFinished,onPage,startAt=0,skipCover=false,owned=false} = {}) {
+  async function open(doc, {source,onClose,onEnd,onFinished,onPage,startAt=0,skipCover=false,owned=false,allowEndingAudio=true} = {}) {
     const manga = doc?.extensions?.ahakoManga;
     if (!manga || (source && !source.startsWith(workAssets.href) && !hostedWork(source))) return false;
     if (manga.version !== 1) throw new Error('この漫画の形式には対応していません。');
+    const endingSound=allowEndingAudio&&doc?.commerce?.ownCopyGate?.access!=='preview_lock' ? (endingSession?.source===doc.ending ? endingSession : prepareEndingAudio(doc)) : null;
+    if(!endingSound)stopEndingAudio();
     const forward = manga.project.readingDirection==='ltr'?-1:1;
     const resources = resourcesFor(manga.resources, source, owned);
     const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=manga-publish-2', root));
@@ -147,9 +210,10 @@
       function show(next, rewind = false) {
         if(next!=='page')send('ahako-manga-hidden');
         if(next==='ending'){onFinished?.();screens.hint.textContent='もう一度読む';}
-        if(next==='ending' && onEnd){cleanUp();onEnd();return;}
+        if(next==='ending' && onEnd){cleanUp(true);onEnd();endingSound?.play(document.getElementById('publicEnding'));return;}
         if(next==='cover' && screen==='page' && skipCover){cleanUp();onClose?.();return;}
         const from=screen;
+        if(from==='ending'&&next!=='ending')endingSound?.stop();
         screen = next;
         dialog.dataset.screen = next;
         clearDrag();
@@ -158,6 +222,7 @@
         screens.ending.classList.remove('is-visible');
         screens.ending.classList.toggle('manga-ending-reset',next === 'ending');
         if (next === 'ending') {
+          endingSound?.play(screens.ending);
           requestAnimationFrame(() => requestAnimationFrame(() => {
             if (screen !== 'ending') return;
             screens.ending.classList.remove('manga-ending-reset');
@@ -173,7 +238,8 @@
           (next === 'cover' ? screens.hint : screens.toCover).focus({preventScroll:true});
         }
       }
-      function cleanUp() {
+      function cleanUp(keepEnding=false) {
+        if(!keepEnding){endingSound?.dispose();if(endingSession===endingSound)endingSession=null;}
         clearTimeout(timeout);
         window.removeEventListener('message', receive);
         dialog.close();
@@ -235,9 +301,14 @@
       const timeout = setTimeout(() => fail('漫画を開くのに時間がかかっています。'), 15000);
       window.addEventListener('message', receive);
       dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+      frame.addEventListener('load',()=>{
+        // Same-origin iframe gestures also provide an opportunity to unlock media.
+        try{frame.contentDocument?.addEventListener('pointerdown',()=>endingSound?.prime(),{capture:true});}catch{}
+      });
       frame.src = reader.href;
       onTap(screens.hint,()=>{
         if(screen!=='cover'||settling)return;
+        endingSound?.prime();
         dragTo('page',0,forward);releaseSlide('page',true);
       });
       onTap(back,close);
@@ -275,6 +346,7 @@
       dialog.addEventListener('keydown',event=>{
         if(settling||swipe||!((screen==='cover'&&event.key===(forward===1?'ArrowLeft':'ArrowRight'))||(screen==='ending'&&event.key===(forward===1?'ArrowRight':'ArrowLeft'))))return;
         event.preventDefault();
+        if(screen==='cover')endingSound?.prime();
         dragTo('page',0,screen==='cover'?forward:-forward);
         releaseSlide('page',true);
       });
@@ -284,5 +356,5 @@
     });
   }
 
-  window.AhakoMangaBridge = {open};
+  window.AhakoMangaBridge = {open,prepareEndingAudio,stopEndingAudio};
 })();
