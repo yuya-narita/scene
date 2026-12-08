@@ -1,8 +1,8 @@
-import {pageEffects,renderMangaWords} from './page-effects.mjs?v=manga-text-placement-2';
-import {positionText,relativePoint,unprojectWorld} from './text-placement.mjs?v=1';
+import {pageEffects,renderMangaWords} from './page-effects.mjs?v=manga-overview-text-3';
+import {positionText,relativePoint,unprojectWorld} from './text-placement.mjs?v=2';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
-import {ImmersiveRender} from './immersive-render.mjs?v=manga-text-placement-2';
+import {ImmersiveRender} from './immersive-render.mjs?v=manga-overview-text-3';
 
 const el=id=>document.getElementById(id);
 const fx=pageEffects(el('pageWords'),el('soundToggle'));
@@ -34,19 +34,11 @@ function positionCurrentWords(){
   positionText(el('pageWords'),fx.currentScene()?.mangaTextPlacement,{screen,page:renderer.pageRect,world:renderer.textProjection,inside:active});
 }
 function setPlacementMode(mode,seek){
-  placementMode=['screen','page','world'].includes(mode)?mode:null;
+  placementMode=['screen','page'].includes(mode)&&(!active||seek)?mode:null;
   stage.classList.toggle('manga-placement-edit',Boolean(placementMode));
   if(!placementMode)return;
   resetZoom();
-  if(seek){
-    const scene=fx.currentScene();
-    if(!page.pageImage&&(placementMode==='world'||scene?.mangaTextDive||Number.isInteger(scene?.mangaTextNode))){
-      clearAnimation();setAuto(false);drag=null;pointers.clear();
-      if(webtoon&&!active)webtoonOffset=el('webtoonScroll').scrollTop;
-      const node=Number.isInteger(scene?.mangaTextNode)?scene.mangaTextNode:Math.min(2,end-1);
-      progress=target=clamp(node,0,end);activeUI(true);resize();
-    }else if(active)goPage(0,false);
-  }
+  if(seek&&active)goPage(0,false);
   positionCurrentWords();
 }
 function placementPoint(e,state){
@@ -227,6 +219,7 @@ function setAuto(value){
   el('auto').setAttribute('aria-pressed',String(value));
 }
 function activeUI(value) {
+  if(value)setPlacementMode(null);
   active=value;fx.dive(value);if(value)el('swipeGuide').hidden=true;
   stage.classList.toggle('spatial',value);
   if(webtoon){el('webtoonScroll').hidden=value;surface.hidden=!value;if(!value){restoreWebtoonScroll();updateWebtoonWords();}}
@@ -558,7 +551,7 @@ onTap(el('closeBook'),()=>{
 // are mounted; immersive pages use the same static renderer as page mode.
 let webtoonRows=[],webtoonScenes=[],webtoonOffset=0,webtoonFrame=0,webtoonObserver=null,webtoonFinished=false;
 function updateWebtoonWords(){
-  webtoonRows.forEach((row,i)=>{const scene=webtoonScenes[i];const words=row.querySelector('.webtoon-words');renderMangaWords(words,scene,Boolean(scene?.text&&!scene.mangaTextDive&&!Number.isInteger(scene.mangaTextNode)));const box={x:0,y:0,w:row.clientWidth,h:row.clientHeight};positionText(words,scene?.mangaTextPlacement,{screen:box,page:box});});
+  webtoonRows.forEach((row,i)=>{const scene=webtoonScenes[i];const words=row.querySelector('.webtoon-words');renderMangaWords(words,scene,Boolean(scene?.text));const box={x:0,y:0,w:row.clientWidth,h:row.clientHeight};positionText(words,scene?.mangaTextPlacement,{screen:box,page:box});});
 }
 function mountWebtoon(row,i){
   if(row.querySelector('img,canvas'))return;

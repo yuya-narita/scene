@@ -113,7 +113,7 @@ export function pageEffects(layer,soundButton){
     }
   }
   function render(trigger){
-    music();const scene=scenes[index],show=visible&&scene?.text&&(!scene.mangaTextDive||inside)&&(!Number.isInteger(scene.mangaTextNode)||(inside&&routePosition>=scene.mangaTextNode));
+    music();const scene=scenes[index],show=visible&&!inside&&scene?.text;
     const key=JSON.stringify([index,Boolean(show),scene?.text,scene?.presentation?.text,scene?.presentation?.frame,scene?.type,scene?.mangaTextPlacement]);
     if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&trigger&&scene.mangaTextEffect!=='none'&&scene.presentation?.effect!=='none'){const duration=Math.max(0,Math.min(10000,(Number(scene.presentation?.effectTiming?.duration)||.4)*1000));layer.animate([{opacity:0},{opacity:1}],{duration});}}
     if(visible&&trigger&&trigger!=='node')for(const cmd of scene?.audio||[]){

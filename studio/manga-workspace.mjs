@@ -83,9 +83,7 @@ export function openMangaEditor(doc,initial,api){
   <label>BGMファイル<input data-bgm-file type="file" accept="audio/*"></label><div data-bgm-name></div><button type="button" data-bgm-remove>音源を外す（BGM）</button>
   <label>SE<select data-se><option value="off">なし</option><option value="page">ページを開いた時</option><option value="dive">漫画の中に入った時</option></select></label>
   <label>SEファイル<input data-se-file type="file" accept="audio/*"></label><div data-se-name></div><button type="button" data-se-remove>音源を外す（SE）</button><details><summary>全Sceneの音源一覧</summary><div data-audio-list></div></details>
-  <label>テキスト<textarea data-words rows="3"></textarea></label>
-  <label>表示タイミング<select data-scope><option value="page">ページ全景から</option><option value="dive">漫画の中だけ</option></select></label>
-  <label>文字の出現<select data-effect><option value="fade">フェード</option><option value="none">即時</option></select></label>
+  <p>文字・吹き出しは通常Studioの本文タブで編集してください。</p>
   <output aria-live="polite"></output></aside></section>`;
   const get=k=>dialog.querySelector('[data-'+k+']'),frame=dialog.querySelector('iframe'),status=dialog.querySelector('output');
   const send=(kind,extra={})=>frame.contentWindow?.postMessage({kind,...extra},location.origin);
@@ -100,8 +98,6 @@ export function openMangaEditor(doc,initial,api){
       select.value=cmd?.action==='stop'&&channel==='bgm'?'stop':cmd?.src?(cmd.mangaScope==='node'?'node:'+cmd.mangaNode:cmd.mangaScope||'page'):empty;
       if(select.selectedIndex<0)select.value=empty;
     }
-    const scope=get('scope');while(scope.options.length>2)scope.remove(2);for(const [i,node] of (page.route||[]).entries())scope.add(new Option(node.label||'カメラ '+(i+1),'node:'+i));scope.value=Number.isInteger(scene.mangaTextNode)?'node:'+scene.mangaTextNode:scene.mangaTextDive?'dive':'page';get('words').value=scene.text||'';
-    get('effect').value=scene.mangaTextEffect||'fade';
     get('bgm-file').value=get('se-file').value='';
     const name=a=>a?._editorFileName||(!a?.src?'未設定':a.src.startsWith('blob:')||a.src.startsWith('data:')?'保存済み音源（名称なし）':a.src.split('/').pop().split('?')[0]);
     for(const [ch,cmd] of [['bgm',bgm],['se',se]]){get(ch+'-name').textContent='Scene '+(index+1)+'：'+name(cmd);get(ch+'-remove').disabled=!cmd?.src;}
@@ -109,7 +105,7 @@ export function openMangaEditor(doc,initial,api){
   }
   function rebuild(){
     get('page').replaceChildren(...m.project.pages.map((p,i)=>new Option((i+1)+'　'+p.title,i)));
-    refresh();frame.src='../manga-reader/immersive.html?v=manga-text-placement-2';
+    refresh();frame.src='../manga-reader/immersive.html?v=manga-overview-text-3';
   }
   function changed(){api.changed(index);send('ahako-manga-effects',{scenes:doc.scenes});}
   function audio(channel,file){
@@ -133,13 +129,6 @@ export function openMangaEditor(doc,initial,api){
     get(ch+'-remove').onclick=()=>{get(ch).value=ch==='bgm'?'inherit':'off';audio(ch);};
     get(ch).onchange=()=>audio(ch);get(ch+'-file').onchange=e=>{if(e.target.files[0])audio(ch,e.target.files[0]);};
   }
-  function updateWords(){
-    const scene=current();scene.text=get('words').value;scene.mangaTextEffect=get('effect').value;scene.mangaTextDive=get('scope').value!=='page';if(get('scope').value.startsWith('node:'))scene.mangaTextNode=Number(get('scope').value.slice(5));else delete scene.mangaTextNode;
-    api.changed(index);send('ahako-manga-text',{scene:{text:scene.text,mangaTextEffect:scene.mangaTextEffect,mangaTextDive:scene.mangaTextDive,mangaTextNode:scene.mangaTextNode}});
-  }
-  get('words').onfocus=()=>api.beforeChange?.();
-  get('words').oninput=updateWords;
-  for(const k of ['effect','scope'])get(k).onchange=()=>{api.beforeChange?.();updateWords();};
   get('page').onchange=()=>{index=Number(get('page').value);refresh();send('ahako-manga-select',{index});api.select(index);};
   get('preview').onclick=async()=>{
     send('ahako-manga-hidden');

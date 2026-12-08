@@ -38,11 +38,8 @@ export function positionText(layer,placement,{screen,page,world,inside=false}={}
   layer.style.visibility='';
   if(!placement||!['screen','page','world'].includes(placement.mode)||![placement.x,placement.y].every(finite))return;
   let pt,rect;
-  if(placement.mode==='world'){
-    if(!inside||!world){layer.style.visibility='hidden';return;}
-    pt=projectWorld(world,placement);rect=world.rect;
-    if(!pt||pt.x<rect.x||pt.x>rect.x+rect.w||pt.y<rect.y||pt.y>rect.y+rect.h){layer.style.visibility='hidden';return;}
-  }else{
+  if(inside){layer.style.visibility='hidden';return;}
+  if(placement.mode==='world'){return;}else{
     if(placement.mode==='page'&&inside){layer.style.visibility='hidden';return;}
     rect=placement.mode==='page'?page:screen;
     if(!rect)return;
