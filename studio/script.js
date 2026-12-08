@@ -20540,6 +20540,48 @@ function openDesktopTextDetail(){
     return true;
   }
 
+  // Studio-only navigation: the text element can occupy more space than its
+  // visible text. Keep direct editing on the actual text, not its empty margin.
+  // Route background taps through the same existing advance control as TAP.
+  // The embedded Manga Player and spatial/direct-layout gestures own their input.
+  const studioTapTextSelector='.sp-scene.is-active .sp-text, .sp-scene.is-active .sp-subtext';
+  function studioTapHitsText(event){
+    const el=event.target.closest?.(studioTapTextSelector);
+    if(!el)return false;
+    if(el.isContentEditable||el.classList.contains('live-edit-empty-target')||!el.textContent.trim()||el.closest('.sp-handdrawn-frame,.sp-credits,.sp-focus-screen-frame'))return true;
+    const range=document.createRange();range.selectNodeContents(el);
+    const x=event.clientX,y=event.clientY;
+    return Array.from(range.getClientRects()).some(r=>r.width>0&&r.height>0&&x>=r.left-2&&x<=r.right+2&&y>=r.top-2&&y<=r.bottom+2);
+  }
+  function studioTapCanAdvance(event){
+    if(!liveEditEnabled||mangaActive()||!player||player.ended||player.historyOpen||playerHost.classList.contains('sp-cover-open')||playerHost.classList.contains('sp-direct-layout-editing')||player._isSpatialBackground?.())return false;
+    if(!player.els?.stage?.contains(event.target))return false;
+    if(event.target.closest?.('button,a,input,textarea,select,[contenteditable=true],.sp-rich-link-card,.sp-rich-table-card,.sp-scene-image,.sp-credits,.sp-web-comment-text,.sp-web-review-text,.sp-web-qa-answer-text,.sp-web-qa-question-body,.sp-web-sns-text,.sp-web-mail-text,.sp-web-notification-text,.live-empty-authoring-overlay,.live-disappear-edit-target'))return false;
+    return !studioTapHitsText(event);
+  }
+  let studioTapGesture=null;
+  playerHost.addEventListener('pointerdown',e=>{
+    if(!liveEditEnabled||mangaActive())return;
+    if(!e.isPrimary){if(studioTapGesture)studioTapGesture.blocked=true;return;}
+    studioTapGesture={id:e.pointerId,x:e.clientX,y:e.clientY,index:player?.index,blocked:e.button!==0||!studioTapCanAdvance(e)};
+  },true);
+  playerHost.addEventListener('pointermove',e=>{
+    if(studioTapGesture&&e.pointerId===studioTapGesture.id&&Math.hypot(e.clientX-studioTapGesture.x,e.clientY-studioTapGesture.y)>10)studioTapGesture.blocked=true;
+  },true);
+  playerHost.addEventListener('pointercancel',()=>{if(studioTapGesture)studioTapGesture.blocked=true;},true);
+  playerHost.addEventListener('click',e=>{
+    if(!liveEditEnabled||mangaActive())return;
+    const gesture=studioTapGesture;studioTapGesture=null;
+    if(!gesture||gesture.blocked||gesture.index!==player?.index||!studioTapCanAdvance(e)||Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>10)return;
+    const sel=getSelection();if(sel&&!sel.isCollapsed&&playerHost.contains(sel.anchorNode))return;
+    // Do not let either the text-edit capture listener or the core stage handler
+    // consume/duplicate this tap. TAP already emits advanceintent and unlocks audio.
+    const tap=player.els?.tapHint;if(!tap)return;
+    if(liveInlineEditEl){if(liveInlineEditEl.isConnected)syncInlineTextToScene();finishInlineTextEdit();}
+    player.suppressNextClick=false;
+    e.preventDefault();e.stopImmediatePropagation();tap.click();
+  },true);
+
   // Live Edit v0.2.3: while the visible Scene text is being edited,
   // the Player must not interpret taps / Enter / Space as navigation.
   playerHost.addEventListener('click',(e)=>{
@@ -21550,9 +21592,9 @@ function openDesktopTextDetail(){
   // gesture must never fall through to ScenePlayer navigation.
   for(const type of ['pointerup','click']){
     playerHost.addEventListener(type,(e)=>{
-      if(!liveEditEnabled||!liveInlineEditEl)return;
+      if(!liveEditEnabled||!liveInlineEditEl||!liveInlineEditEl.isConnected)return;
       const article=e.target.closest?.('.sp-scene.is-active');
-      if(!article)return;
+      if(!article||!article.contains(liveInlineEditEl))return;
       e.preventDefault();
       e.stopImmediatePropagation();
     },true);
