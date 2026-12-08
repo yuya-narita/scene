@@ -8387,7 +8387,7 @@ async function makeStoreZip(entries,onProgress=null){
     if(manga)manga.project.pages.forEach((page,i)=>{
       const scene=doc.scenes[i];if(!scene||!page.pageImage)return;
       scene.presentation ||= {};scene.presentation.display='solo';
-      scene.presentation.background={...scene.presentation.background,src:manga.resources[page.pageImage],fit:'contain',dim:0};
+      scene.presentation.background={...scene.presentation.background,src:manga.resources[page.pageImage],fit:scene.presentation.background?.fit||'contain',dim:0};
     });
     return doc;
   }
@@ -8423,7 +8423,7 @@ async function makeStoreZip(entries,onProgress=null){
     const doc=workingDocument,index=mangaPageIndex();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openPacker,applyMangaPages}=await import('./manga-workspace.mjs?v=manga-live-2');
+      const {openPacker,applyMangaPages}=await import('./manga-workspace.mjs?v=manga-live-3');
       if(doc!==workingDocument)return;
       openPacker(doc,async(items,cover,direction)=>{
         if(doc!==workingDocument)throw Error('作品が切り替わりました。');
@@ -8439,7 +8439,7 @@ async function makeStoreZip(entries,onProgress=null){
     closeEasyMenu();finishInlineTextEdit();syncEasyShellToWorkingDocument();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-live-2');
+      const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-live-3');
       if(doc!==workingDocument)return;
       openMangaEditor(doc,index,{
         select(i){selectedSceneIndex=i;},
@@ -8457,7 +8457,7 @@ async function makeStoreZip(entries,onProgress=null){
     closeEasyMenu();finishInlineTextEdit();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openReaderPreview}=await import('./manga-workspace.mjs?v=manga-live-2');
+      const {openReaderPreview}=await import('./manga-workspace.mjs?v=manga-live-3');
       const doc=sceneDocumentForExport();
       await openReaderPreview(async()=>{const {blob}=await buildScenePackage(doc);return new File([blob],'preview.scene',{type:'application/zip'});});
     }catch(error){console.error(error);appAlert(String(error?.message||error));}
@@ -8480,7 +8480,7 @@ async function makeStoreZip(entries,onProgress=null){
   }
   $('#newMangaButton').onclick=async()=>{
     closeEasyMenu();
-    const {openPacker}=await import('./manga-workspace.mjs?v=manga-live-2');
+    const {openPacker}=await import('./manga-workspace.mjs?v=manga-live-3');
     openPacker(null,file=>importScenePackage(file));
   };
   $('#mangaEditButton').onclick=()=>openPlayer({from:'easy',startAt:selectedSceneIndex});
@@ -10067,18 +10067,19 @@ async function makeStoreZip(entries,onProgress=null){
   }
   function renderCoverPositionStage(){
     if(!coverPositionStage)return;
-    document.getElementById('coverFitField').style.display=positionEditorMode==='cover'?'block':'none';
+    document.getElementById('coverFitField').style.display='block';
+    document.getElementById('coverFitLabel').textContent=positionEditorMode==='cover'?'表紙の表示':'背景の表示';
     const src=activePositionEditorImage();
     const videoMode=positionEditorMode==='background' && sceneBackgroundPositionContext?.sourceVideo;
     if(videoMode){
       let video=coverPositionStage.querySelector('video[data-position-video]');
       if(!video){video=document.createElement('video');video.dataset.positionVideo='1';video.muted=true;video.playsInline=true;video.loop=true;video.src=src;Object.assign(video.style,{width:'100%',height:'100%',pointerEvents:'none',borderRadius:'inherit'});coverPositionStage.append(video);video.play()?.catch(()=>{});}
-      coverPositionStage.style.backgroundImage='none';video.style.objectFit=sceneBackgroundPositionContext.background?.fit||'cover';video.style.objectPosition=positionPairCss({x:coverPositionX,y:coverPositionY});return;
+      coverPositionStage.style.backgroundImage='none';video.style.objectFit=document.getElementById('coverFit').value;video.style.objectPosition=positionPairCss({x:coverPositionX,y:coverPositionY});return;
     }
     coverPositionStage.style.backgroundImage=src?`url("${src}")`:'none';
     coverPositionStage.style.backgroundPosition=positionPairCss({x:coverPositionX,y:coverPositionY});
     if(positionEditorMode==='cover')coverPositionStage.style.backgroundSize=document.getElementById('coverFit').value;
-    else coverPositionStage.style.backgroundSize=sceneBackgroundPositionContext?.background?.fit||sceneBackgroundPositionContext?.sourceFit||'cover';
+    else coverPositionStage.style.backgroundSize=document.getElementById('coverFit').value;
   }
   document.getElementById('coverFit').addEventListener('change',renderCoverPositionStage);
   function storeActiveCoverPosition(){
@@ -10137,6 +10138,7 @@ async function makeStoreZip(entries,onProgress=null){
     const restoreCover={x:coverPositionX,y:coverPositionY};
     const pos=positionPairFromValue(bg.position||'center center');
     positionEditorMode='background';
+    document.getElementById('coverFit').value=bg.fit==='contain'?'contain':'cover';
     sceneBackgroundPositionContext={scene,background:bg,sourceSrc:source.src,sourceVideo:source.mediaType==='video'||isVideoBackground(source.src,source._editorFileName),sourceFit:source.fit||'cover',inherited:!current?.src,restoreCover,onApply};
     coverPositionX=pos.x;coverPositionY=pos.y;
     coverPositionBeforeEdit={x:pos.x,y:pos.y};
@@ -10245,6 +10247,7 @@ async function makeStoreZip(entries,onProgress=null){
     if(positionEditorMode==='background' && sceneBackgroundPositionContext){
       const ctx=sceneBackgroundPositionContext;
       if(save){
+        ctx.background.fit=document.getElementById('coverFit').value;
         ctx.background.position=positionPairCss({x:coverPositionX,y:coverPositionY});
         if(ctx.inherited&&ctx.scene?.presentation)ctx.scene.presentation.background=ctx.background;
       }

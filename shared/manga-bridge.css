@@ -33,6 +33,7 @@
 
 .ahako-manga-dialog .public-intro,
 .ahako-manga-dialog .public-ending { touch-action: pan-y pinch-zoom; }
+.ahako-manga-dialog.vertical-reading .public-ending { touch-action:none; }
 .ahako-manga-dialog .public-intro.has-manga-cover .public-intro-cover { background-size: contain; }
 .ahako-manga-dialog .has-manga-cover .public-intro-cover-dim,
 .ahako-manga-dialog .has-manga-cover .public-intro-copy { visibility: hidden; }

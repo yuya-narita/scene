@@ -33,6 +33,7 @@ main {
   padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; }
+.stage.vertical-reading { touch-action: none; overscroll-behavior: contain; }
 .stage.spatial { touch-action: none; overscroll-behavior: contain; cursor: pointer; }
 #pageSurface { position: relative; height: 100%; }
 #view, #pagePreview { display: block; width: 100%; height: 100%; }

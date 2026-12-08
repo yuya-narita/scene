@@ -61,7 +61,7 @@ async function loadScene(file){
   const ci=items.findIndex(p=>m.resources[p.pageImage]===doc.cover?.src);
   if(ci<0)throw Error('表紙素材が不足しています。');
   pages=loaded;cover=loaded[ci];el('title').value=doc.title;el('author').value=doc.author||'';
-  el('direction').value=m.project.readingDirection==='ltr'?'ltr':'rtl';render();
+  el('direction').value=['ltr','vertical'].includes(m.project.readingDirection)?m.project.readingDirection:'rtl';render();
 }
 async function importFiles(files){
   if(!files.length)return '';

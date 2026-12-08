@@ -47,7 +47,7 @@ export function applyMangaPages(doc,index,items,cover,direction,api){
   const pages=rows.map(r=>r.page),used=immersiveAssetIds({pages});
   for(const p of pages)if(p.pageImage)used.add(p.pageImage);
   for(const id of Object.keys(resources))if(!used.has(id))delete resources[id];
-  m.project.pages=pages;doc.scenes=rows.map(r=>r.scene);m.project.readingDirection=direction==='ltr'?'ltr':'rtl';m.resources=resources;
+  m.project.pages=pages;doc.scenes=rows.map(r=>r.scene);m.project.readingDirection=['ltr','vertical'].includes(direction)?direction:'rtl';m.resources=resources;
   if(cover){const row=rows[items.indexOf(cover)];if(row)api.cover(resources[row.page.pageImage]||row.scene.presentation?.background?.src);}
   return Math.max(0,pages.findIndex(p=>p.id===active));
 }
@@ -79,10 +79,10 @@ export function openMangaEditor(doc,initial,api){
   dialog.innerHTML=`<nav><button data-settings>通常Studioに戻る</button><button data-pages>ページ一覧</button><button data-preview>表紙からプレビュー</button><button data-save>.sceneを保存</button></nav>
   <section class="manga-edit-body"><iframe title="漫画プレビュー" allow="autoplay; fullscreen"></iframe><aside>
   <label>ページ<select data-page></select></label>
-  <label>BGM<select data-bgm><option value="inherit">前ページを継続</option><option value="page">ページで再生</option><option value="dive">漫画の中だけ再生</option><option value="stop">停止</option></select></label>
-  <label>BGMファイル<input data-bgm-file type="file" accept="audio/*"></label>
+  <label>BGM<select data-bgm><option value="inherit">前ページを継続</option><option value="page">ページで再生</option><option value="dive">漫画の中だけ再生</option><option value="dive-continue">漫画の中から開始・以降継続</option><option value="stop">停止</option></select></label>
+  <label>BGMファイル<input data-bgm-file type="file" accept="audio/*"></label><div data-bgm-name></div><button type="button" data-bgm-remove>音源を外す（BGM）</button>
   <label>SE<select data-se><option value="off">なし</option><option value="page">ページを開いた時</option><option value="dive">漫画の中に入った時</option></select></label>
-  <label>SEファイル<input data-se-file type="file" accept="audio/*"></label>
+  <label>SEファイル<input data-se-file type="file" accept="audio/*"></label><div data-se-name></div><button type="button" data-se-remove>音源を外す（SE）</button><details><summary>全Sceneの音源一覧</summary><div data-audio-list></div></details>
   <label>テキスト<textarea data-words rows="3"></textarea></label>
   <label>表示タイミング<select data-scope><option value="page">ページ全景から</option><option value="dive">漫画の中だけ</option></select></label>
   <label>文字の出現<select data-effect><option value="fade">フェード</option><option value="none">即時</option></select></label>
@@ -101,10 +101,13 @@ export function openMangaEditor(doc,initial,api){
     get('scope').value=scene.mangaTextDive?'dive':'page';get('words').value=scene.text||'';
     get('effect').value=scene.mangaTextEffect||'fade';
     get('bgm-file').value=get('se-file').value='';
+    const name=a=>a?._editorFileName||(!a?.src?'未設定':a.src.startsWith('blob:')||a.src.startsWith('data:')?'保存済み音源（名称なし）':a.src.split('/').pop().split('?')[0]);
+    for(const [ch,cmd] of [['bgm',bgm],['se',se]]){get(ch+'-name').textContent='Scene '+(index+1)+'：'+name(cmd);get(ch+'-remove').disabled=!cmd?.src;}
+    get('audio-list').replaceChildren(...doc.scenes.map((s,i)=>{const row=document.createElement('div');row.textContent='Scene '+(i+1)+'：'+((s.audio||[]).filter(a=>a.src).map(a=>a.channel+' / '+name(a)).join('、')||'音源なし');return row;}));
   }
   function rebuild(){
     get('page').replaceChildren(...m.project.pages.map((p,i)=>new Option((i+1)+'　'+p.title,i)));
-    refresh();frame.src='../manga-reader/immersive.html?v=manga-studio-1';
+    refresh();frame.src='../manga-reader/immersive.html?v=manga-studio-3';
   }
   function changed(){api.changed(index);send('ahako-manga-effects',{scenes:doc.scenes});}
   function audio(channel,file){
@@ -125,6 +128,7 @@ export function openMangaEditor(doc,initial,api){
     refresh();changed();status.textContent='';
   }
   for(const ch of ['bgm','se']){
+    get(ch+'-remove').onclick=()=>{get(ch).value=ch==='bgm'?'inherit':'off';audio(ch);};
     get(ch).onchange=()=>audio(ch);get(ch+'-file').onchange=e=>{if(e.target.files[0])audio(ch,e.target.files[0]);};
   }
   function updateWords(){

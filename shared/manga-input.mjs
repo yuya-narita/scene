@@ -25,21 +25,21 @@ export function onTap(button, activate) {
   });
 }
 
-function translate(x) {
-  return 'translate3d('+x+'px,0,0)';
+function translate(x,vertical=false) {
+  return vertical?'translate3d(0,'+x+'px,0)':'translate3d('+x+'px,0,0)';
 }
 
-export function positionSlide(current, incoming, dx, offset) {
-  current.style.transform = translate(dx);
-  incoming.style.transform = translate(dx-offset);
+export function positionSlide(current, incoming, dx, offset, vertical=false) {
+  current.style.transform = translate(dx,vertical);
+  incoming.style.transform = translate(dx-offset,vertical);
 }
 
-export async function settleSlide(current, incoming, dx, offset, commit, duration) {
+export async function settleSlide(current, incoming, dx, offset, commit, duration, vertical=false) {
   const end = commit ? offset : 0;
   const options = {duration,easing:'ease-out',fill:'forwards'};
   const slides = [
-    current.animate([{transform:translate(dx)},{transform:translate(end)}],options),
-    incoming.animate([{transform:translate(dx-offset)},{transform:translate(end-offset)}],options)
+    current.animate([{transform:translate(dx,vertical)},{transform:translate(end,vertical)}],options),
+    incoming.animate([{transform:translate(dx-offset,vertical)},{transform:translate(end-offset,vertical)}],options)
   ];
   await Promise.all(slides.map(slide => slide.finished));
   return () => slides.forEach(slide => slide.cancel());

@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-ending-ios-2', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-media-3', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -137,12 +137,13 @@
     if (manga.version !== 1) throw new Error('この漫画の形式には対応していません。');
     const endingSound=allowEndingAudio&&doc?.commerce?.ownCopyGate?.access!=='preview_lock' ? (endingSession?.source===doc.ending ? endingSession : prepareEndingAudio(doc)) : null;
     if(!endingSound)stopEndingAudio();
-    const forward = manga.project.readingDirection==='ltr'?-1:1;
+    const vertical=manga.project.readingDirection==='vertical';
+    const forward = vertical||manga.project.readingDirection==='ltr'?-1:1;
     const resources = resourcesFor(manga.resources, source, owned);
-    const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=manga-publish-2', root));
+    const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=manga-media-3', root));
     const previousTitle = document.title;
     const dialog = document.createElement('dialog');
-    dialog.className = 'ahako-manga-dialog';
+    dialog.className = 'ahako-manga-dialog'+(vertical?' vertical-reading':'');
     dialog.setAttribute('aria-label', doc.title || '漫画 Player');
     const screens = playerScreens(doc,source);
     if(startAt>0)screens.hint.textContent='続きから読む';
@@ -186,15 +187,15 @@
         incoming.classList.add('manga-incoming');
         incoming.hidden = false;
         frame.style.visibility = '';
-        const offset = direction * dialog.clientWidth;
+        const offset = direction * (vertical?dialog.clientHeight:dialog.clientWidth);
         slide = {current,incoming,dx,offset};
-        positionSlide(current,incoming,dx,offset);
+        positionSlide(current,incoming,dx,offset,vertical);
       }
       async function releaseSlide(next, commit) {
         if (!slide || settling) return;
         settling = true;
         const {current,incoming,dx,offset} = slide;
-        const stop = await settleSlide(current,incoming,dx,offset,commit,reduced.matches?0:230);
+        const stop = await settleSlide(current,incoming,dx,offset,commit,reduced.matches?0:230,vertical);
         if (commit) show(next);
         else clearDrag();
         stop();
@@ -322,11 +323,11 @@
         const dx=event.clientX-swipe.x,dy=event.clientY-swipe.y;
         if(!swipe.axis&&Math.hypot(dx,dy)>9){
           swipe.axis=Math.abs(dx)>Math.abs(dy)*1.25?'horizontal':'vertical';
-          if(swipe.axis==='horizontal')dialog.setPointerCapture(event.pointerId);
+          if(swipe.axis===(vertical?'vertical':'horizontal'))dialog.setPointerCapture(event.pointerId);
         }
-        if(swipe.axis!=='horizontal')return;
+        if(swipe.axis!==(vertical?'vertical':'horizontal'))return;
         const direction=screen==='cover'?forward:-forward;
-        const distance=Math.min(dialog.clientWidth,Math.max(0,direction*dx));
+        const distance=Math.min(vertical?dialog.clientHeight:dialog.clientWidth,Math.max(0,direction*(vertical?dy:dx)));
         swipe.distance=distance;
         dragTo('page',direction*distance,direction);
       });
@@ -334,15 +335,15 @@
         if(swipe?.id!==event.pointerId)return;
         const {axis,distance}=swipe;
         swipe=null;
-        if(axis!=='horizontal')return;
-        const commit=event.type==='pointerup'&&distance>=Math.min(76,dialog.clientWidth*.20);
+        if(axis!==(vertical?'vertical':'horizontal'))return;
+        const commit=event.type==='pointerup'&&distance>=Math.min(76,(vertical?dialog.clientHeight:dialog.clientWidth)*.20);
         releaseSlide('page',commit);
       }
       dialog.addEventListener('pointerup',release);
       dialog.addEventListener('pointercancel',release);
       dialog.addEventListener('lostpointercapture',event=>{if(event.target===dialog)release(event);});
       dialog.addEventListener('keydown',event=>{
-        if(settling||swipe||!((screen==='cover'&&event.key===(forward===1?'ArrowLeft':'ArrowRight'))||(screen==='ending'&&event.key===(forward===1?'ArrowRight':'ArrowLeft'))))return;
+        if(settling||swipe||!((screen==='cover'&&event.key===(vertical?'ArrowDown':forward===1?'ArrowLeft':'ArrowRight'))||(screen==='ending'&&event.key===(vertical?'ArrowUp':forward===1?'ArrowRight':'ArrowLeft'))))return;
         event.preventDefault();
         if(screen==='cover')endingSound?.prime();
         dragTo('page',0,screen==='cover'?forward:-forward);
