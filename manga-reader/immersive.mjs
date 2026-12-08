@@ -30,6 +30,35 @@ let pageSwipe=null, settling=false, skipPortalClick=false;
 // Keep the camera gesture and native Webtoon scrolling separate from magnification.
 let zoomScale=1,zoomX=0,zoomY=0,zoomGesture=null,zoomConsumed=false,zoomClickUntil=0;
 const zoomTarget=()=>webtoon?el('webtoonScroll'):surface;
+// A single tap on a portal waits briefly for a possible second tap.
+const doubleTapMs=300,doubleTapRadius=36;
+let tapStart=null,lastTap=null,tapTimer=0,zoomAnimation=null;
+function clearTap(){clearTimeout(tapTimer);tapTimer=0;lastTap=null;}
+function stopZoomAnimation(){if(zoomAnimation){zoomAnimation.cancel();zoomAnimation=null;}}
+function portalAction(node){
+  if(active||settling||!page||zoomScale>1)return;
+  if(webtoon){const row=node?.closest('.webtoon-page');if(!row)return;const i=Number(row.dataset.index);if(pageIndex!==i)changePage(i,false,false);}
+  // The touch was already consumed; do not let its synthetic click enter twice.
+  zoomClickUntil=0;zoomGesture=null;enter();
+}
+function toggleTapZoom(point){
+  clearTap();stopZoomAnimation();cancelPageDrag();
+  const node=zoomTarget(),before=node.style.transform||'translate(0px,0px) scale(1)';
+  if(zoomScale>1){zoomScale=1;zoomX=zoomY=0;}
+  else{zoomScale=2;zoomX=-point.x;zoomY=-point.y;}
+  applyZoom();zoomGesture=null;zoomConsumed=true;zoomClickUntil=performance.now()+450;
+  if(!reduced.matches&&node.animate){
+    const animation=node.animate([{transform:before},{transform:node.style.transform||'translate(0px,0px) scale(1)'}],{duration:200,easing:'ease-out'});
+    zoomAnimation=animation;animation.onfinish=()=>{if(zoomAnimation===animation)zoomAnimation=null;};
+  }
+}
+function registerTap(point,node){
+  const now=performance.now();
+  if(lastTap&&now-lastTap.time<=doubleTapMs&&Math.hypot(point.x-lastTap.x,point.y-lastTap.y)<=doubleTapRadius){toggleTapZoom(point);return;}
+  clearTap();lastTap={...point,time:now};
+  if(node&&zoomScale===1){const current=page;tapTimer=setTimeout(()=>{clearTap();if(page===current&&node.isConnected)portalAction(node);},doubleTapMs);}
+}
+
 function applyZoom(){
   const w=stage.clientWidth,h=stage.clientHeight;
   zoomX=clamp(zoomX,w*(1-zoomScale),0);
@@ -38,6 +67,7 @@ function applyZoom(){
   zoomTarget().style.transform=zoomScale>1?`translate(${zoomX}px,${zoomY}px) scale(${zoomScale})`:'';
 }
 function resetZoom(){
+  clearTap();tapStart=null;stopZoomAnimation();
   zoomScale=1;zoomX=zoomY=0;zoomGesture=null;
   stage.classList.remove('reader-zoomed');
   surface.style.transform='';el('webtoonScroll').style.transform='';
@@ -57,13 +87,18 @@ function startZoomGesture(touches){
 }
 stage.addEventListener('touchstart',e=>{
   if(active||settling||!page)return;
-  if(e.touches.length===1){zoomConsumed=zoomScale>1;zoomClickUntil=0;}
+  stopZoomAnimation();
+  if(e.touches.length===1){
+    zoomConsumed=zoomScale>1;zoomClickUntil=0;
+    const t=e.touches[0];tapStart={...touchPoint(t),id:t.identifier,time:performance.now(),node:e.target.closest?.('#portal,.webtoon-portal')};
+  }else{tapStart=null;clearTap();}
   if(e.touches.length>=2||zoomScale>1||zoomConsumed){
     zoomConsumed=true;cancelPageDrag();startZoomGesture(e.touches);e.preventDefault();
   }
 },{capture:true,passive:false});
 stage.addEventListener('touchmove',e=>{
   if(active||settling||!page)return;
+  if(tapStart){const p=touchPoint(e.touches[0]);if(e.touches.length!==1||Math.hypot(p.x-tapStart.x,p.y-tapStart.y)>9){tapStart=null;clearTap();}}
   if(e.touches.length<2&&!zoomConsumed&&zoomScale===1)return;
   e.preventDefault();
   if(!zoomConsumed){zoomConsumed=true;cancelPageDrag();}
@@ -76,6 +111,18 @@ stage.addEventListener('touchmove',e=>{
   applyZoom();
 },{capture:true,passive:false});
 function endZoomTouch(e){
+  const tap=tapStart;tapStart=null;
+  if(!active&&!settling&&page&&e.type==='touchend'&&!e.touches.length&&tap){
+    const t=Array.from(e.changedTouches).find(t=>t.identifier===tap.id);
+    if(t&&performance.now()-tap.time<=280){
+      const p=touchPoint(t);
+      if(Math.hypot(p.x-tap.x,p.y-tap.y)<=9){
+        e.preventDefault();e.stopImmediatePropagation();cancelPageDrag();zoomGesture=null;
+        zoomClickUntil=performance.now()+450;registerTap(p,tap.node);return;
+      }
+    }
+  }
+  if(e.type==='touchcancel')clearTap();
   if(active||!zoomConsumed)return;
   e.preventDefault();zoomClickUntil=performance.now()+450;
   if(e.touches.length&&e.type!=='touchcancel')startZoomGesture(e.touches);
@@ -214,10 +261,7 @@ function finishDrag(event){
   const {dx,portal,axis}=gesture;
   pageSwipe=null;
   if(axis!==pageAxis()){
-    if(!axis&&portal&&event.type==='pointerup'&&event.pointerType!=='mouse'){
-      skipPortalClick=true;
-      enter();
-    }
+    // Touch taps are resolved by touchend, after double-tap detection.
     return;
   }
   skipPortalClick=true;
@@ -251,6 +295,7 @@ stage.addEventListener('pointermove',event=>{
   // Screen coordinates stay stable when the parent slides this iframe.
   const dx=event.screenX-pageSwipe.x,dy=event.screenY-pageSwipe.y;
   if(!pageSwipe.axis&&Math.hypot(dx,dy)>9){
+    clearTap();tapStart=null;
     pageSwipe.axis=Math.abs(dx)>Math.abs(dy)*1.25?'horizontal':'vertical';
     if(pageSwipe.axis===pageAxis())stage.setPointerCapture(event.pointerId);
   }
@@ -470,7 +515,7 @@ function setupWebtoon(scenes){
       button.type='button';button.className='webtoon-portal';button.setAttribute('aria-label','漫画の中に入る');
       Object.assign(button.style,{left:100*panel.x/item.width+'%',top:100*panel.y/item.height+'%',width:100*panel.w/item.width+'%',height:100*panel.h/item.height+'%'});
       cue.className='portal-cue';cue.textContent='中に入る ↗';button.append(cue);
-      onTap(button,()=>{if(active||zoomScale>1||zoomGesture||performance.now()<zoomClickUntil)return;if(pageIndex!==i)changePage(i,false,false);enter();});row.append(button);
+      button.addEventListener('click',()=>{if(active||zoomScale>1||zoomGesture||performance.now()<zoomClickUntil)return;portalAction(button);});row.append(button);
     }
     const words=document.createElement('div');words.className='webtoon-words';words.hidden=true;row.append(words);return row;
   });
