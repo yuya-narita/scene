@@ -54,3 +54,13 @@
   position: absolute;
   cursor: pointer;
 }
+
+.ahako-manga-dialog .manga-cover-hint{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;z-index:3;cursor:pointer;}
+.ahako-manga-dialog .public-intro-frame{position:static!important;z-index:auto!important;}
+.ahako-manga-dialog .public-intro-actions{z-index:4;pointer-events:none;}
+.ahako-manga-dialog .public-intro-actions :is(a,button){pointer-events:auto;}
+.ahako-manga-dialog .manga-book-close{z-index:5;}
+.ahako-manga-dialog .manga-book-close{position:absolute;}
+.public-intro.manga-tap-cover #publicStart{position:absolute!important;clip-path:inset(50%);width:1px!important;height:1px!important;min-height:0!important;padding:0!important;overflow:hidden;}
+.public-intro.manga-title-screen{cursor:pointer;}
+.ahako-manga-dialog .manga-cover-hint:focus-visible{opacity:1;background:transparent;color:transparent;outline:2px solid #e8ef9a;outline-offset:-3px;}

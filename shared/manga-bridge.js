@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-webtoon-1', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-flow-2', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -32,6 +32,16 @@
 
   // Ending media is owned by the outer reader, not the page iframe. The
   // hosted reader removes its manga dialog before showing the commerce shell.
+  let mangaContext;
+  function unlockAudio(){
+    try{
+      const C=window.AudioContext||window.webkitAudioContext;
+      if(!C)return null;
+      if(!mangaContext||mangaContext.state==='closed')mangaContext=new C();
+      if(mangaContext.state!=='running')mangaContext.resume().catch(()=>{});
+      return mangaContext;
+    }catch{return null;}
+  }
   let endingSession = null;
   function stopEndingAudio(){
     endingSession?.dispose();
@@ -52,10 +62,13 @@
     let active=false,disposed=false,epoch=0,button=null,screenTarget=null;
     // Do not attempt a muted play/pause unlock: iOS may permit muted playback
     // without granting subsequent audible playback. Start on the final gesture.
-    function prime(){ /* audio elements are already prepared with preload */ }
+    function prime(){
+      const ctx=unlockAudio();if(!ctx)return;
+      for(const item of items)if(!item.bufferPromise)item.bufferPromise=fetch(item.audio.src).then(r=>{if(!r.ok)throw Error('audio');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b)).catch(()=>null);
+    }
     function stop(){
       active=false;epoch++;button?.remove();button=null;screenTarget=null;
-      for(const item of items){const a=item.audio;item.blocked=false;a.pause();a.muted=false;try{a.currentTime=0;}catch{}}
+      for(const item of items){try{item.node?.stop();}catch{}item.node=null;const a=item.audio;item.blocked=false;a.pause();a.muted=false;try{a.currentTime=0;}catch{}}
     }
     function play(screen){
       if(disposed||!items.length)return;
@@ -69,7 +82,14 @@
           screenTarget.append(button);
         }
       }
-      function retry(item,token){
+      async function retry(item,token){
+        if(mangaContext?.state==='running'&&item.bufferPromise){
+          const buffer=await item.bufferPromise;
+          if(!active||token!==epoch)return;
+          if(buffer&&mangaContext.state==='running'){
+            try{const n=mangaContext.createBufferSource(),g=mangaContext.createGain();n.buffer=buffer;g.gain.value=item.audio.volume;n.connect(g);g.connect(mangaContext.destination);item.node=n;n.onended=()=>{n.disconnect();g.disconnect();if(item.node===n)item.node=null;};n.start(0,Math.min(Math.max(0,Number(item.cmd.startAt)||0),buffer.duration));item.blocked=false;return;}catch{}
+          }
+        }
         const a=item.audio;a.muted=false;
         try{a.currentTime=Math.max(0,Number(item.cmd.startAt)||0);}catch{}
         let result;try{result=a.play();}catch{if(active&&token===epoch)item.blocked=true;return Promise.resolve();}
@@ -115,10 +135,12 @@
     const hint = document.createElement('button');
     hint.type='button';
     hint.className = 'manga-cover-hint';
+    hint.setAttribute('aria-label','表紙を開く');
     hint.textContent='読む';
     const share=intro.querySelector('[data-work-share-id]')?.cloneNode(true);
     const note=intro.querySelector('[data-player-part="publicFirstReadNote"]');
-    actions.replaceChildren(hint);
+    actions.replaceChildren();
+    intro.append(hint);
     if(hostedWork(source)){
       if(note&&!note.hidden)actions.append(note);
       if(share)actions.append(share);
@@ -146,7 +168,11 @@
     dialog.className = 'ahako-manga-dialog'+(vertical?' vertical-reading':'');
     dialog.setAttribute('aria-label', doc.title || '漫画 Player');
     const screens = playerScreens(doc,source);
-    if(startAt>0)screens.hint.textContent='続きから読む';
+    let resumeButton=null;
+    if(startAt>0&&!skipCover){
+      resumeButton=document.createElement('button');resumeButton.type='button';resumeButton.className='public-secondary manga-resume';resumeButton.textContent='続きから読む（'+(startAt+1)+'ページ目）';
+      screens.intro.querySelector('.public-intro-actions').append(resumeButton);
+    }
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'public-shelf-return manga-book-close';
@@ -195,15 +221,17 @@
         if (!slide || settling) return;
         settling = true;
         const {current,incoming,dx,offset} = slide;
-        const stop = await settleSlide(current,incoming,dx,offset,commit,reduced.matches?0:230,vertical);
+        let stop;
+        try{stop=await settleSlide(current,incoming,dx,offset,commit,reduced.matches?0:230,vertical);}
+        catch{clearDrag();settling=false;if(current===frame)send('ahako-manga-edge-done');return;}
+        stop();
         if (commit) show(next);
         else clearDrag();
-        stop();
         settling = false;
         if (current === frame) send('ahako-manga-edge-done');
       }
       function show(next, rewind = false) {
-        if(next!=='page')send('ahako-manga-hidden');
+        if(next!=='page'){try{frame.contentWindow.ahakoStopMangaAudio?.();}catch{}send('ahako-manga-hidden');}
         if(next==='ending'){onFinished?.();screens.hint.textContent='もう一度読む';}
         if(next==='ending' && onEnd){cleanUp(true);onEnd();endingSound?.play(document.getElementById('publicEnding'));return;}
         if(next==='cover' && screen==='page' && skipCover){cleanUp();onClose?.();return;}
@@ -234,6 +262,7 @@
         }
       }
       function cleanUp(keepEnding=false) {
+        try{frame.contentWindow.ahakoStopMangaAudio?.();}catch{}
         if(!keepEnding){endingSound?.dispose();if(endingSession===endingSound)endingSession=null;}
         clearTimeout(timeout);
         window.removeEventListener('message', receive);
@@ -261,7 +290,8 @@
             opened = true;
             clearTimeout(timeout);
             document.title = (doc.title || '漫画') + ' | あ箱 Player';
-            show(skipCover?'page':'cover');
+            show('cover');
+            if(skipCover){dragTo('page',0,forward);releaseSlide('page',true);}
             resolve(true);
             break;
           case 'ahako-manga-position':
@@ -286,7 +316,7 @@
             if (screen === 'page' && !slide) show('cover');
             break;
           case 'ahako-manga-finished':
-            if (screen === 'page' && !slide) show('ending');
+            if (screen === 'page' && !slide && !settling){dragTo('ending',0,forward);releaseSlide('ending',true);}
             break;
           case 'ahako-manga-close':
             close();
@@ -305,11 +335,14 @@
         }catch{}
       });
       frame.src = reader.href;
-      onTap(screens.hint,()=>{
+      function startFromCover(rewind){
         if(screen!=='cover'||settling)return;
-        endingSound?.prime();
+        unlockAudio();endingSound?.prime();
+        if(rewind)send('ahako-manga-select',{index:0});
         dragTo('page',0,forward);releaseSlide('page',true);
-      });
+      }
+      onTap(screens.hint,()=>startFromCover(true));
+      if(resumeButton)onTap(resumeButton,()=>startFromCover(false));
       onTap(back,close);
       onTap(endBack,close);
       onTap(screens.toCover,()=>show('cover'));
@@ -345,8 +378,8 @@
       dialog.addEventListener('keydown',event=>{
         if(settling||swipe||!((screen==='cover'&&event.key===(vertical?'ArrowDown':forward===1?'ArrowLeft':'ArrowRight'))||(screen==='ending'&&event.key===(vertical?'ArrowUp':forward===1?'ArrowRight':'ArrowLeft'))))return;
         event.preventDefault();
-        if(screen==='cover')endingSound?.prime();
-        dragTo('page',0,screen==='cover'?forward:-forward);
+        if(screen==='cover'){startFromCover(true);return;}
+        dragTo('page',0,-forward);
         releaseSlide('page',true);
       });
       dialog.append(frame,screens.intro,screens.ending);
@@ -355,5 +388,5 @@
     });
   }
 
-  window.AhakoMangaBridge = {open,prepareEndingAudio,stopEndingAudio};
+  window.AhakoMangaBridge = {open,prepareEndingAudio,stopEndingAudio,unlockAudio,getAudioContext:()=>mangaContext};
 })();

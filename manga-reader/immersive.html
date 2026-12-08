@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>あ箱 漫画 Player</title>
 <link rel="stylesheet" href="../scene-player-core.css?v=20261109-card-frame-v8-delay-reveal1">
-<link rel="stylesheet" href="immersive.css?v=manga-webtoon-1">
+<link rel="stylesheet" href="immersive.css?v=manga-flow-2">
 </head>
 <body class="sp-core">
 <header class="sp-header">
@@ -32,7 +32,6 @@
     <button id="nextPage" type="button" aria-label="次のページ">‹</button>
     <output id="pageNumber" aria-live="polite"></output>
     <button id="previousPage" type="button" aria-label="前のページ">›</button>
-    <button id="magnify" type="button" aria-label="原稿を拡大" hidden>拡大</button>
     <button id="fullScreen" type="button" aria-label="全画面表示" aria-pressed="false" hidden>⛶</button>
   </nav>
   <footer id="routeControls" class="sp-footer" hidden>
@@ -40,8 +39,7 @@
     <button id="auto" class="sp-auto" type="button" aria-label="カメラの自動再生" aria-pressed="false">AUTO</button>
   </footer>
 </main>
-<dialog id="zoom"><button type="button">全景に戻る</button><div><img alt=""></div></dialog>
 <p id="transcript" class="sr-only"></p>
-<script type="module" src="immersive.mjs?v=manga-webtoon-1"></script>
+<script type="module" src="immersive.mjs?v=manga-flow-2"></script>
 </body>
 </html>

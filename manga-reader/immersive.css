@@ -42,7 +42,7 @@ main {
 .webtoon-portal:focus-visible{outline:2px solid var(--accent);}
 .webtoon-portal .portal-cue{right:0;bottom:0;}
 .webtoon-words{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);background:#101010d9;color:#fff;padding:.55em .85em;border-radius:5px;white-space:pre-wrap;width:max-content;max-width:88%;text-align:center;pointer-events:none;font:1.05rem/1.55 serif;}
-.webtoon-end{display:block;margin:22px auto 70px;padding:12px 28px;background:#24262a;color:#fff;border:1px solid #777;border-radius:24px;cursor:pointer;}
+.webtoon-tail{height:clamp(70px,24vh,240px);pointer-events:none;}
 .stage.spatial { touch-action: none; overscroll-behavior: contain; cursor: pointer; }
 #pageSurface { position: relative; height: 100%; }
 #view, #pagePreview { display: block; width: 100%; height: 100%; }
@@ -103,3 +103,5 @@ main {
 #pageWords,#swipeGuide{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;background:#101010d9;color:white;border-radius:5px;padding:.55em .85em;text-align:center}
 #pageWords{bottom:12%;white-space:pre-wrap;max-width:88%;width:max-content;font:1.05rem/1.55 serif}#swipeGuide{bottom:4%;font-size:.8rem;white-space:nowrap}
 #soundToggle{background:transparent;color:inherit;border:0;padding:8px}
+
+#soundToggle{white-space:nowrap;writing-mode:horizontal-tb;min-width:40px;}

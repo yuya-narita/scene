@@ -386,13 +386,14 @@
       intro.dataset.startTrigger='button';
       intro.classList.add('manga-title-screen');
       const progress=safeProgress(),locked=commercePreviewLocked(documentData);
-      startButton.hidden=!!progress&&!rereadPreview || rereadPreview&&rereadSceneCount()===0;
+      intro.classList.toggle('manga-tap-cover',!locked&&!rereadPreview);
+      startButton.hidden=rereadPreview&&rereadSceneCount()===0;
       startButton.textContent=rereadPreview?'冒頭を試し読み':locked?'試し読みする':localStorage.getItem(storageKey()+':finished')?'もう一度読む':'読む';
       continueButton.textContent='続きから読む（'+(progress+1)+'ページ目）';
       if(mangaOwned)firstReadNote.hidden=true;
       if(locked){firstReadNote.hidden=false;firstReadNote.textContent=documentData.scenes.length+'ページ目まで無料';}
       if(rereadPreview)rereadCopyButton.textContent=firstReadAmount==null?'購入して全文を読む':formatJPY(firstReadAmount)+'で全文を読む';
-    }else intro.classList.remove('manga-title-screen');
+    }else intro.classList.remove('manga-title-screen','manga-tap-cover');
 
   }
 
@@ -1856,6 +1857,7 @@
   }
   async function ensurePlayer(startAt = 0) {
     if(documentData?.extensions?.ahakoManga){
+      window.AhakoMangaBridge?.unlockAudio?.();
       if(!mangaOpening){
         window.AhakoMangaBridge?.stopEndingAudio?.();
         if(!rereadPreview&&!commercePreviewLocked(documentData))window.AhakoMangaBridge?.prepareEndingAudio?.(documentData)?.prime();
@@ -1992,7 +1994,9 @@
   }
 
   intro.addEventListener('click', event=>{
-    if(intro.hidden||documentData?.extensions?.ahakoManga||documentData?.cover?.startTrigger!=='tap'||event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
+    if(intro.hidden||event.target.closest('button,a,input,select,textarea,[contenteditable]'))return;
+    if(documentData?.extensions?.ahakoManga){if(!startButton.hidden&&!startButton.disabled)startButton.click();return;}
+    if(documentData?.cover?.startTrigger!=='tap')return;
     (startButton.hidden ? rereadCopyButton : startButton).click();
   });
   startButton.addEventListener('click', () => {
