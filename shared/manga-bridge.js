@@ -116,7 +116,7 @@
     return section;
   }
 
-  function playerScreens(doc, source) {
+  function playerScreens(doc, source, preserveCoverActions = false) {
     const intro = clonePlayerSection('publicIntro');
     const ending = clonePlayerSection('publicEnding');
     const part = (screen, id) => screen.querySelector(`[data-player-part="${id}"]`);
@@ -131,7 +131,7 @@
     }
     part(intro, 'publicIntroTitle').textContent = doc.title || '漫画';
     part(intro, 'publicIntroAuthor').textContent = doc.author || '';
-    intro.querySelector('.public-reading-privacy')?.remove();
+    if(!preserveCoverActions)intro.querySelector('.public-reading-privacy')?.remove();
     const actions = intro.querySelector('.public-intro-actions');
     const hint = document.createElement('button');
     hint.type='button';
@@ -140,15 +140,35 @@
     hint.textContent='読む';
     const guide=document.createElement('button');
     guide.type='button';guide.className='public-primary manga-start-guide';guide.textContent='タップしてはじめる';
-    intro.dataset.startTrigger='tap';
+    if(!preserveCoverActions)intro.dataset.startTrigger='tap';
     // The original cover already provides sharing. Never copy its share control into the transition layer.
     intro.querySelectorAll('[data-public-share], [data-work-share-id], .public-share-work').forEach(node=>node.remove());
     const note=intro.querySelector('[data-player-part="publicFirstReadNote"]');
-    actions.replaceChildren(guide);
-    intro.append(hint);
-    if(hostedWork(source)){
-      if(note&&!note.hidden)actions.append(note);
+    if(preserveCoverActions){
+      // The public cover is already visible when Continue/Start is tapped.
+      // Keep its current actions during the outgoing slide instead of showing
+      // the bridge's generic start guide for a single frame.
+      intro.classList.add('manga-cover-transition-snapshot');
+      const original=document.getElementById('publicIntro');
+      const originalActions=original.querySelector('.public-intro-actions');
+      const copyStyle=(from,to,properties)=>{
+        if(!from||!to)return;
+        const computed=getComputedStyle(from);
+        for(const name of properties)to.style.setProperty(name,computed.getPropertyValue(name),'important');
+      };
+      copyStyle(originalActions,actions,['display','flex-direction','flex-wrap','justify-content','align-items','gap','width','max-width','bottom','top','left','right','transform']);
+      for(const button of actions.querySelectorAll('[data-player-part]')){
+        const originalButton=document.getElementById(button.dataset.playerPart);
+        if(button.hidden||!originalButton||getComputedStyle(originalButton).display==='none'){button.remove();continue;}
+        copyStyle(originalButton,button,['display','width','min-width','max-width','height','min-height','padding','border','border-radius','background','color','-webkit-text-fill-color','font-size','font-family','font-weight','line-height','box-shadow','white-space','flex-shrink','opacity']);
+        button.style.pointerEvents='none';
+      }
+      actions.inert=true;
+    }else{
+      actions.replaceChildren(guide);
+      if(hostedWork(source)&&note&&!note.hidden)actions.append(note);
     }
+    intro.append(hint);
 
     const label = part(ending, 'publicEndingLabel');
     label.textContent = '読了';
@@ -172,7 +192,7 @@
     const dialog = document.createElement('dialog');
     dialog.className = 'ahako-manga-dialog'+(vertical?' vertical-reading':'');
     dialog.setAttribute('aria-label', doc.title || '漫画 Player');
-    const screens = playerScreens(doc,source);
+    const screens = playerScreens(doc,source,skipCover);
     let resumeButton=null;
     if(startAt>0&&!skipCover){
       resumeButton=document.createElement('button');resumeButton.type='button';resumeButton.className='public-secondary manga-resume';resumeButton.textContent='続きから読む';
