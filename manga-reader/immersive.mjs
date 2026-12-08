@@ -26,6 +26,66 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
 let pageSwipe=null, settling=false, skipPortalClick=false;
 
+// Reader-local pinch zoom: never ask Safari to zoom the enclosing iframe.
+// Keep the camera gesture and native Webtoon scrolling separate from magnification.
+let zoomScale=1,zoomX=0,zoomY=0,zoomGesture=null,zoomConsumed=false,zoomClickUntil=0;
+const zoomTarget=()=>webtoon?el('webtoonScroll'):surface;
+function applyZoom(){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  zoomX=clamp(zoomX,w*(1-zoomScale),0);
+  zoomY=clamp(zoomY,h*(1-zoomScale),0);
+  stage.classList.toggle('reader-zoomed',zoomScale>1);
+  zoomTarget().style.transform=zoomScale>1?`translate(${zoomX}px,${zoomY}px) scale(${zoomScale})`:'';
+}
+function resetZoom(){
+  zoomScale=1;zoomX=zoomY=0;zoomGesture=null;
+  stage.classList.remove('reader-zoomed');
+  surface.style.transform='';el('webtoonScroll').style.transform='';
+}
+function cancelPageDrag(){
+  if(pageSwipe?.edge)send('ahako-manga-edge-reset');
+  pageSwipe=null;previewCanvas.hidden=true;previewCanvas.style.transform='';
+  if(zoomScale===1)surface.style.transform='';
+  skipPortalClick=true;
+}
+function touchPoint(t){const r=stage.getBoundingClientRect();return {x:t.clientX-r.left,y:t.clientY-r.top};}
+function touchPair(touches){const a=touchPoint(touches[0]),b=touchPoint(touches[1]);return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
+function startZoomGesture(touches){
+  if(touches.length>=2){const p=touchPair(touches);zoomGesture={kind:'pinch',...p,scale:zoomScale,tx:zoomX,ty:zoomY};}
+  else if(touches.length===1){const p=touchPoint(touches[0]);zoomGesture={kind:'pan',...p,tx:zoomX,ty:zoomY};}
+  else zoomGesture=null;
+}
+stage.addEventListener('touchstart',e=>{
+  if(active||settling||!page)return;
+  if(e.touches.length===1){zoomConsumed=zoomScale>1;zoomClickUntil=0;}
+  if(e.touches.length>=2||zoomScale>1||zoomConsumed){
+    zoomConsumed=true;cancelPageDrag();startZoomGesture(e.touches);e.preventDefault();
+  }
+},{capture:true,passive:false});
+stage.addEventListener('touchmove',e=>{
+  if(active||settling||!page)return;
+  if(e.touches.length<2&&!zoomConsumed&&zoomScale===1)return;
+  e.preventDefault();
+  if(!zoomConsumed){zoomConsumed=true;cancelPageDrag();}
+  if(!zoomGesture||(e.touches.length>=2)!==(zoomGesture.kind==='pinch'))startZoomGesture(e.touches);
+  const g=zoomGesture;if(!g)return;
+  if(g.kind==='pinch'){
+    const p=touchPair(e.touches),scale=clamp(g.scale*p.d/g.d,1,4),ratio=scale/g.scale;
+    zoomScale=scale;zoomX=p.x-(g.x-g.tx)*ratio;zoomY=p.y-(g.y-g.ty)*ratio;
+  }else{const p=touchPoint(e.touches[0]);zoomX=g.tx+p.x-g.x;zoomY=g.ty+p.y-g.y;}
+  applyZoom();
+},{capture:true,passive:false});
+function endZoomTouch(e){
+  if(active||!zoomConsumed)return;
+  e.preventDefault();zoomClickUntil=performance.now()+450;
+  if(e.touches.length&&e.type!=='touchcancel')startZoomGesture(e.touches);
+  else{zoomGesture=null;if(zoomScale<1.025)resetZoom();}
+}
+stage.addEventListener('touchend',endZoomTouch,{capture:true,passive:false});
+stage.addEventListener('touchcancel',endZoomTouch,{capture:true,passive:false});
+stage.addEventListener('click',e=>{if(!active&&(zoomScale>1||performance.now()<zoomClickUntil)){e.preventDefault();e.stopImmediatePropagation();}},{capture:true});
+
+
 function draw() {
   if(webtoon&&!active)return;
   if(active)fx.position(progress);
@@ -95,7 +155,8 @@ function tick(now){
   else lastFrame=0;
 }
 function enter(){
-  if(page.pageImage)return;
+  if(page.pageImage||zoomScale>1||zoomGesture||performance.now()<zoomClickUntil)return;
+  resetZoom();
   fx.unlock();
   if(webtoon)webtoonOffset=el('webtoonScroll').scrollTop;
   clearAnimation();
@@ -148,7 +209,7 @@ function showDrag(dx,direction=(dx<0?-1:1)*forward){
   Object.assign(pageSwipe,{dx,index,edge,direction});
 }
 function finishDrag(event){
-  if(pageSwipe?.id!==event.pointerId)return;
+  if(pageSwipe?.id!==event.pointerId||zoomConsumed&&zoomGesture)return;
   const gesture=pageSwipe;
   const {dx,portal,axis}=gesture;
   pageSwipe=null;
@@ -180,13 +241,13 @@ async function settlePage({dx,index,edge,direction},commit){
   settling=false;
 }
 stage.addEventListener('pointerdown',event=>{
-  if(active||webtoon||settling||!page||event.button!==0)return;
+  if(active||webtoon||settling||!page||event.button!==0||zoomScale>1||zoomGesture)return;
   if(!event.isPrimary)return;
   skipPortalClick=false;
   pageSwipe={id:event.pointerId,x:event.screenX,y:event.screenY,portal:event.target===el('portal')};
 });
 stage.addEventListener('pointermove',event=>{
-  if(pageSwipe?.id!==event.pointerId)return;
+  if(pageSwipe?.id!==event.pointerId||zoomConsumed&&zoomGesture)return;
   // Screen coordinates stay stable when the parent slides this iframe.
   const dx=event.screenX-pageSwipe.x,dy=event.screenY-pageSwipe.y;
   if(!pageSwipe.axis&&Math.hypot(dx,dy)>9){
@@ -216,6 +277,7 @@ document.addEventListener('fullscreenchange',()=>{
 let wheelNext=0;
 stage.addEventListener('wheel',e=>{
   if(e.ctrlKey || !e.deltaY)return;
+  if(zoomScale>1){e.preventDefault();return;}
   if(!active){if(webtoon)return;if(vertical){e.preventDefault();if(Math.abs(e.deltaY)>12&&performance.now()>wheelNext){wheelNext=performance.now()+450;turnPage(e.deltaY>0?1:-1);}}return;}
   e.preventDefault();
   const px=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1);
@@ -308,6 +370,7 @@ function preloadNeighbors(){
 }
 function changePage(index,focus=true,scroll=true){
   if(!project.pages[index])return;
+  resetZoom();
   pageIndex=index;if(bodyVisible)fx.page(index);el('swipeGuide').hidden=true;
   send('ahako-manga-position',{index});
   page=project.pages[index];
@@ -322,6 +385,7 @@ function changePage(index,focus=true,scroll=true){
 
 function turnPage(direction){
   if(active||!page||pageSwipe?.axis===pageAxis()||settling)return;
+  if(zoomScale>1)resetZoom();
   if(webtoon){
     const next=pageIndex+direction;
     if(next>=project.pages.length){finishWebtoon();return;}
@@ -339,7 +403,7 @@ onTap(el('nextPage'),()=>turnPage(1));
 window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==parent||!page)return;
   if(event.data?.kind==='ahako-manga-select'&&Number.isInteger(event.data.index)){changePage(event.data.index,false);return;}
-  if(event.data?.kind==='ahako-manga-hidden'){fx.hide();bodyVisible=false;return;}
+  if(event.data?.kind==='ahako-manga-hidden'){resetZoom();fx.hide();bodyVisible=false;return;}
   if(event.data?.kind==='ahako-manga-ending'){bodyVisible=false;fx.end(event.data.commands||[]);return;}
   if(event.data?.kind==='ahako-manga-text'){fx.words(event.data.scene);if(webtoon){Object.assign(webtoonScenes[pageIndex]||{},event.data.scene);updateWebtoonWords();}return;}
   if(event.data?.kind==='ahako-manga-effects'){
@@ -362,7 +426,7 @@ window.addEventListener('message',event=>{
 });
 onTap(el('closeBook'),()=>{
   if(active)goPage(0);
-  else if(!settling)send('ahako-manga-front');
+  else if(!settling){resetZoom();send('ahako-manga-front');}
 });
 
 // Continuous pages retain their actual aspect ratio. Only nearby page pixels
@@ -406,7 +470,7 @@ function setupWebtoon(scenes){
       button.type='button';button.className='webtoon-portal';button.setAttribute('aria-label','漫画の中に入る');
       Object.assign(button.style,{left:100*panel.x/item.width+'%',top:100*panel.y/item.height+'%',width:100*panel.w/item.width+'%',height:100*panel.h/item.height+'%'});
       cue.className='portal-cue';cue.textContent='中に入る ↗';button.append(cue);
-      onTap(button,()=>{if(active)return;if(pageIndex!==i)changePage(i,false,false);enter();});row.append(button);
+      onTap(button,()=>{if(active||zoomScale>1||zoomGesture||performance.now()<zoomClickUntil)return;if(pageIndex!==i)changePage(i,false,false);enter();});row.append(button);
     }
     const words=document.createElement('div');words.className='webtoon-words';words.hidden=true;row.append(words);return row;
   });
@@ -423,9 +487,9 @@ function setupWebtoon(scenes){
   },{root:scroller,rootMargin:'100% 0px'});
   webtoonRows.forEach(row=>webtoonObserver.observe(row));
   scroller.addEventListener('scroll',()=>{
-    if(!bodyVisible||active||scroller.hidden||webtoonFrame)return;
+    if(!bodyVisible||active||scroller.hidden||webtoonFrame||zoomScale>1||zoomGesture)return;
     webtoonFrame=requestAnimationFrame(()=>{
-      webtoonFrame=0;if(!bodyVisible||active||scroller.hidden)return;
+      webtoonFrame=0;if(!bodyVisible||active||scroller.hidden||zoomScale>1||zoomGesture)return;
       webtoonOffset=scroller.scrollTop;
       const at=scroller.getBoundingClientRect().top+scroller.clientHeight*.35;
       const i=webtoonRows.findIndex(row=>row.getBoundingClientRect().bottom>at);
@@ -435,10 +499,10 @@ function setupWebtoon(scenes){
     });
   },{passive:true});
   let topTouch=null,topWheel=0;
-  scroller.addEventListener('touchstart',e=>{topTouch=scroller.scrollTop<=2&&e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;},{passive:true});
+  scroller.addEventListener('touchstart',e=>{topTouch=!zoomConsumed&&zoomScale===1&&scroller.scrollTop<=2&&e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;},{passive:true});
   scroller.addEventListener('touchcancel',()=>{topTouch=null;},{passive:true});
-  scroller.addEventListener('touchend',e=>{const t=topTouch;topTouch=null;const p=e.changedTouches[0];if(t&&p&&bodyVisible&&!active&&scroller.scrollTop<=2&&p.clientY-t.y>65&&Math.abs(p.clientX-t.x)<(p.clientY-t.y)*.8)send('ahako-manga-front');},{passive:true});
-  scroller.addEventListener('wheel',e=>{if(!bodyVisible||active||scroller.scrollTop>2||e.deltaY>=0){topWheel=0;return;}topWheel+=-e.deltaY;if(topWheel>85){topWheel=0;send('ahako-manga-front');}},{passive:true});
+  scroller.addEventListener('touchend',e=>{const t=topTouch;topTouch=null;const p=e.changedTouches[0];if(!zoomConsumed&&zoomScale===1&&t&&p&&bodyVisible&&!active&&scroller.scrollTop<=2&&p.clientY-t.y>65&&Math.abs(p.clientX-t.x)<(p.clientY-t.y)*.8)send('ahako-manga-front');},{passive:true});
+  scroller.addEventListener('wheel',e=>{if(!bodyVisible||active||zoomScale>1||scroller.scrollTop>2||e.deltaY>=0){topWheel=0;return;}topWheel+=-e.deltaY;if(topWheel>85){topWheel=0;send('ahako-manga-front');}},{passive:true});
   scrollWebtoonTo(pageIndex);
 }
 

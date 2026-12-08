@@ -105,3 +105,11 @@ main {
 #soundToggle{background:transparent;color:inherit;border:0;padding:8px}
 
 #soundToggle{white-space:nowrap;writing-mode:horizontal-tb;min-width:40px;}
+
+/* Custom touch magnification inside the manga iframe. Native one-finger
+   Webtoon scrolling remains enabled at normal scale. */
+.stage:not(.spatial):not(.webtoon-reading){touch-action:none;}
+.stage.webtoon-reading:not(.spatial),#webtoonScroll{touch-action:pan-y;}
+.stage.reader-zoomed,.stage.webtoon-reading.reader-zoomed:not(.spatial),.stage.reader-zoomed #webtoonScroll{touch-action:none;}
+#pageSurface,#webtoonScroll{transform-origin:0 0;}
+.stage.reader-zoomed #webtoonScroll{overflow:hidden;}
