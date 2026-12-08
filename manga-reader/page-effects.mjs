@@ -1,9 +1,64 @@
+const mangaFrameGeometry={
+_handdrawnSeed(source) {
+      let hash=2166136261;
+      const value=String(source||'');
+      for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}
+      return hash>>>0;
+    },
+
+    _handdrawnRandom(seed) {
+      let state=seed>>>0;
+      return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+    },
+
+    _handdrawnPath(width,height,seed,trace=0,shapeLevel=0,frameType='handdrawn-voice') {
+      const random=this._handdrawnRandom((seed+Math.imul(trace+1,2654435761))>>>0);
+      const inset=5.5+trace*.35,rx=Math.max(8,(width-inset*2)/2),ry=Math.max(8,(height-inset*2)/2);
+      const cx=width/2+(random()-.5)*1.8,cy=height/2+(random()-.5)*1.8,count=32,phase=random()*Math.PI*2,points=[];
+      for(let i=0;i<count;i++){
+        const angle=(Math.PI*2*i/count)-Math.PI/2,ca=Math.cos(angle),sa=Math.sin(angle),n=frameType==='handdrawn-voice'?2.05+Math.max(0,Math.min(1,shapeLevel))*2.35:(['handdrawn-rounded','handdrawn-panel'].includes(frameType)?4.7:8.5);
+        const baseX=Math.sign(ca)*Math.pow(Math.abs(ca),2/n)*rx,baseY=Math.sign(sa)*Math.pow(Math.abs(sa),2/n)*ry;
+        const wobble=1+Math.sin(angle*3+phase)*.010+Math.sin(angle*5-phase*.7)*.006+(random()-.5)*.018+(trace-1)*.0025;
+        points.push({x:cx+baseX*wobble,y:cy+baseY*wobble});
+      }
+      let d=`M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+      for(let i=0;i<count;i++){
+        const p0=points[(i-1+count)%count],p1=points[i],p2=points[(i+1)%count],p3=points[(i+2)%count];
+        d+=` C ${(p1.x+(p2.x-p0.x)/6).toFixed(2)} ${(p1.y+(p2.y-p0.y)/6).toFixed(2)} ${(p2.x-(p3.x-p1.x)/6).toFixed(2)} ${(p2.y-(p3.y-p1.y)/6).toFixed(2)} ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+      }
+      return `${d} Z`;
+    }
+};
+
+let mangaFrameSerial=0;
+function mountMangaFrame(motion,scene,frame,f){
+  const ns='http://www.w3.org/2000/svg',make=(tag,attrs={})=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
+  const dark=frame==='handdrawn-dark',panel=frame==='handdrawn-panel';
+  motion.dataset.frameType=frame;
+  motion.style.setProperty('--manga-frame-fill',f.fill||(dark?'rgba(23,21,18,.9)':panel?'rgba(255,253,248,.7)':'#fffdf8'));
+  motion.style.setProperty('--manga-frame-stroke',f.stroke||(dark?'#fffdf8':'#171512'));
+  const svg=make('svg',{'class':'manga-frame-svg','aria-hidden':'true',preserveAspectRatio:'none'});
+  const filterId='manga-ink-'+(++mangaFrameSerial),defs=make('defs'),filter=make('filter',{id:filterId,x:'-5%',y:'-5%',width:'110%',height:'110%'});
+  filter.append(make('feGaussianBlur',{stdDeviation:'.72'}));defs.append(filter);svg.append(defs);
+  const paths=['fill','bleed','ghost','ink','scuff'].map(k=>make('path',{'class':'manga-frame-'+k}));paths[1].setAttribute('filter',`url(#${filterId})`);svg.append(...paths);motion.prepend(svg);
+  let last='';
+  motion._mangaDrawFrame=()=>{
+    const w=motion.offsetWidth,h=motion.offsetHeight;if(!w||!h)return;
+    const width=Math.max(24,w),height=Math.max(24,h),key=width+':'+height;if(key===last)return;last=key;
+    const seed=mangaFrameGeometry._handdrawnSeed(`${scene.id||scene.text}|${scene.text}|${width}|${height}|${scene.presentation?.text?.writingMode||''}|${frame}`);
+    const shape=Math.min(1,Math.max(0,(Math.max(width/height,height/width)-1)*.45));
+    svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    [0,1,2,0,3].forEach((trace,i)=>paths[i].setAttribute('d',mangaFrameGeometry._handdrawnPath(width,height,seed,trace,shape,frame)));
+    const a=26+seed%17,b=3+((seed>>>5)%5),c=8+((seed>>>9)%9);paths[4].setAttribute('stroke-dasharray',`${a} ${b} ${c} ${b+2}`);paths[4].setAttribute('stroke-dashoffset',String(seed%29));
+  };
+}
+export function fitMangaWordFrame(word){word.querySelector('.manga-word-motion')?._mangaDrawFrame?.();}
 // Render the supported common Scene typography on the manga overlay.
 function renderMangaWord(layer,scene,show){
   layer.hidden=!show;layer.textContent=show?scene.text:'';
   layer.removeAttribute('style');if(!show)return;
-  const p=scene.presentation||{},t=p.text||{},f=p.frame||{},frame=String(f.type||'');
-  const bubble=frame.startsWith('handdrawn-')||(!frame&&scene.type==='dialogue');
+  const p=scene.presentation||{},t=p.text||{},f=p.frame||{},frame=String(f.type||(scene.type==='dialogue'?'handdrawn-voice':'none'));
+  const bubble=frame.startsWith('handdrawn-');
   const sizes={small:17,normal:21,large:26,xl:32,xxl:42,fullscreen:58,giant:78,breakout:100};
   const pos=t.position||f.position||{},preset={'top-left':[.18,.18],top:[.5,.18],'top-right':[.82,.18],left:[.18,.5],center:[.5,.5],right:[.82,.5],'bottom-left':[.18,.82],bottom:[.5,.82],'bottom-right':[.82,.82]};
   const xy=pos.preset==='custom'?[Number(pos.x),Number(pos.y)]:preset[pos.preset];
@@ -19,14 +74,18 @@ function renderMangaWord(layer,scene,show){
   if(Number.isFinite(t.letterSpacing))layer.style.letterSpacing=t.letterSpacing+'em';
   if(Number.isFinite(t.angle))layer.style.rotate=t.angle+'deg';
   if(t.outlineWidth>0){layer.style.webkitTextStroke=t.outlineWidth+'px '+(t.outlineColor||'#000');layer.style.paintOrder='stroke fill';}
-  if(bubble){layer.style.background=f.fill||(frame==='handdrawn-dark'?'#171512':frame==='handdrawn-panel'?'#fffdf8bb':'#fffdf8');layer.style.border=`${frame==='handdrawn-double'?'4px double':frame==='handdrawn-dashed'?'2px dashed':'2px solid'} ${f.stroke||'#171512'}`;layer.style.borderRadius=frame==='handdrawn-voice'||!frame?'42%':frame==='handdrawn-narration'?'2px':'8px';layer.style.padding=`${Math.max(0,10+(Number(f.extraY)||0))}px ${Math.max(0,14+(Number(f.extraX)||0))}px`;if(frame==='handdrawn-dark'&&!t.color)layer.style.color='#fff';}
-  if(frame==='none'){layer.style.background='transparent';layer.style.padding='0';}
+  if(bubble){
+    layer.style.padding=`max(0px, calc(max(10px, .65em) + ${Math.max(-80,Math.min(180,Number(f.extraY)||0))}px)) max(0px, calc(max(14px, .9em) + ${Math.max(-80,Math.min(180,Number(f.extraX)||0))}px))`;
+    if(frame==='handdrawn-dark'&&!t.color)layer.style.color='#fffdf8';
+  }
+  const shadows={none:'none',soft:'0 1px 4px rgba(0,0,0,.48)',strong:'0 2px 4px rgba(0,0,0,.86), 0 0 12px rgba(0,0,0,.48)'};
+  layer.style.textShadow=shadows[t.shadow]||(!bubble?shadows.soft:'none');
   const shell=document.createElement('div'),motion=document.createElement('div'),ink=document.createElement('span');
   shell.className='manga-word-shell';motion.className='manga-word-motion';ink.className='manga-word-ink';
   layer._mangaText=scene.text;ink.textContent=scene.text;
   if(['horizontal','vertical','both'].includes(t.flip))ink.style.scale=t.flip==='horizontal'?'-1 1':t.flip==='vertical'?'1 -1':'-1 -1';
   for(const prop of ['background','border','borderRadius','padding']){if(layer.style[prop])motion.style[prop]=layer.style[prop];layer.style.removeProperty(prop.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()));}
-  layer.classList.add('manga-word-v4');motion.append(ink);shell.append(motion);layer.replaceChildren(shell);
+  layer.classList.add('manga-word-v4');motion.append(ink);if(bubble)mountMangaFrame(motion,scene,frame,f);shell.append(motion);layer.replaceChildren(shell);
 }
 // The original Scene text is layer 0; additional layers have stable IDs.
 export function mangaWordEntries(scene){
@@ -49,7 +108,7 @@ export function renderMangaWords(layer,scene,show){
   layer.hidden=!entries.length;
   for(const {id,scene:s} of entries){
     const word=document.createElement('div');word.className='manga-word';word.dataset.wordId=id;
-    renderMangaWord(word,s,true);layer.append(word);
+    renderMangaWord(word,s,true);layer.append(word);fitMangaWordFrame(word);
   }
 }
 const mangaEntranceNames={"auto": "spAutoFadeRise13", "fade": "spOriginalFade", "pop": "spOriginalPop", "blur": "spOriginalBlur", "whisper": "spOriginalWhisperEnter", "loud": "spOriginalLoud", "pulse": "spOriginalPulse", "shake": "spOriginalShake", "tilt": "spOriginalTiltEnter", "slow": "spOriginalSlow", "slam": "spFxSlamV2", "burst": "spFxBurstV2", "glitchHit": "spFxGlitchHitV2", "glitchHitRight": "spFxGlitchHitRightV2", "rush": "spFxRushV2", "impact": "spFxImpactAhako", "scream": "spFxScreamAhako", "stretch": "spFxStretchAhako", "murmur": "spFxMurmurAhako", "flash": "spFxFlashAhako", "break": "spFxBreakAhako", "bounce": "spFxBounceAhako", "fadeRise": "spAutoFadeRise13", "softRise": "spAutoSoftRise13", "settle": "spAutoSettle13", "whisperIn": "spAutoWhisper13", "emphasis": "spAutoEmphasis13"};

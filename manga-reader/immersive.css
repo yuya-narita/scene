@@ -260,7 +260,7 @@ main {
 }
 .manga-word.manga-word-v4{background:transparent;border:0;padding:0;border-radius:0;}
 .manga-word-shell,.manga-word-motion,.manga-word-ink{display:block;box-sizing:border-box;max-width:100%;max-height:inherit;min-width:0;transform-origin:center;}
-.manga-word-motion{background:#101010d9;border-radius:5px;padding:.55em .85em;}
+.manga-word-motion{position:relative;isolation:isolate;background:transparent;border:0;padding:0;}
 .manga-word-ink{white-space:pre-wrap;overflow-wrap:anywhere;}
 @keyframes mangaWait{from{visibility:hidden}to{visibility:visible}}
 @keyframes mangaGlyph{from{visibility:hidden}to{visibility:visible}}
@@ -268,3 +268,25 @@ main {
 @keyframes mangaExit{from{opacity:1;translate:0 0}to{opacity:0;translate:var(--manga-exit-x,0px) var(--manga-exit-y,0px)}}
 .manga-typing-glyph{position:relative;}
 .manga-typing-cursor{position:absolute;inset-inline-start:0;inset-block-start:0;visibility:visible;pointer-events:none;opacity:0;}
+
+/* Original Scene hand-ink artwork, adapted to independent manga text layers. */
+.manga-frame-svg{position:absolute;inset:0;z-index:-1;display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+.manga-frame-fill{fill:#fffdf8;stroke:none}
+.manga-frame-bleed{fill:none;stroke:#171512;stroke-width:3.8;stroke-linecap:round;stroke-linejoin:round;opacity:.16}
+.manga-frame-ghost{fill:none;stroke:#171512;stroke-width:.82;stroke-linecap:round;stroke-linejoin:round;opacity:.26}
+.manga-frame-ink{fill:none;stroke:#171512;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.manga-frame-scuff{fill:none;stroke:#fffdf8;stroke-width:.72;stroke-linecap:round;stroke-linejoin:round;opacity:.88}
+.manga-word-motion[data-frame-type="handdrawn-double"] .manga-frame-ghost{stroke:#171512;stroke-width:1.35;opacity:.78;transform:scale(.94,.92);transform-box:fill-box;transform-origin:center}
+.manga-word-motion[data-frame-type="handdrawn-double"] .manga-frame-scuff{opacity:.42}
+.manga-word-motion[data-frame-type="handdrawn-dashed"] .manga-frame-bleed,.manga-word-motion[data-frame-type="handdrawn-dashed"] .manga-frame-ghost,.manga-word-motion[data-frame-type="handdrawn-dashed"] .manga-frame-scuff{display:none}
+.manga-word-motion[data-frame-type="handdrawn-dashed"] .manga-frame-ink{stroke-width:1.7;stroke-dasharray:9 7;opacity:.82}
+.manga-word-motion[data-frame-type="handdrawn-dark"] .manga-frame-fill{fill:rgba(23,21,18,.9)}
+.manga-word-motion[data-frame-type="handdrawn-dark"] .manga-frame-bleed,.manga-word-motion[data-frame-type="handdrawn-dark"] .manga-frame-ghost,.manga-word-motion[data-frame-type="handdrawn-dark"] .manga-frame-ink{stroke:#fffdf8}
+.manga-word-motion[data-frame-type="handdrawn-panel"] .manga-frame-fill{fill:rgba(255,253,248,.7)}
+.manga-word-motion[data-frame-type="handdrawn-panel"] .manga-frame-bleed,.manga-word-motion[data-frame-type="handdrawn-panel"] .manga-frame-ghost,.manga-word-motion[data-frame-type="handdrawn-panel"] .manga-frame-scuff{display:none}
+.manga-word-motion[data-frame-type="handdrawn-panel"] .manga-frame-ink{stroke-width:1;opacity:.22}
+
+.manga-word-motion[data-frame-type] .manga-frame-fill{fill:var(--manga-frame-fill,#fffdf8)}
+.manga-word-motion[data-frame-type] .manga-frame-bleed,.manga-word-motion[data-frame-type] .manga-frame-ghost,.manga-word-motion[data-frame-type] .manga-frame-ink{stroke:var(--manga-frame-stroke,#171512)}
+.manga-word-motion[data-frame-type] .manga-frame-scuff{stroke:var(--manga-frame-fill,#fffdf8)}
+.manga-word-motion .manga-word-ink{position:relative;z-index:1;}

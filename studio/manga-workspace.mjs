@@ -105,7 +105,7 @@ export function openMangaEditor(doc,initial,api){
   }
   function rebuild(){
     get('page').replaceChildren(...m.project.pages.map((p,i)=>new Option((i+1)+'　'+p.title,i)));
-    refresh();frame.src='../manga-reader/immersive.html?v=manga-overview-effects-5';
+    refresh();frame.src='../manga-reader/immersive.html?v=manga-overview-effects-6';
   }
   function changed(){api.changed(index);send('ahako-manga-effects',{scenes:doc.scenes});}
   function audio(channel,file){

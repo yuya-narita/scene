@@ -1,4 +1,4 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-overview-effects-5';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-overview-effects-6';
 import {positionText,relativePoint} from './text-placement.mjs?v=2';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -34,6 +34,7 @@ function layoutWords(layer,scene,screen,page,inside=false,selected=false){
     const item=entries.get(word.dataset.wordId);
     word.classList.toggle('is-placement-selected',Boolean(selected&&placementMode&&word.dataset.wordId===placementWord));
     if(placementDrag?.layer!==word)positionText(word,item?.mangaTextPlacement,{screen,page,inside});
+    fitMangaWordFrame(word);
   }
 }
 function positionCurrentWords(){
