@@ -383,13 +383,13 @@
     const price=firstReadAmount===null?'':`（${formatJPY(firstReadAmount)}）`;
     firstReadNote.textContent=rereadPreview?`全文を読み返すには購入が必要です${price}`:`初回は最後まで無料。全文の再読は購入で${price}`;
     if(documentData?.extensions?.ahakoManga){
-      intro.dataset.startTrigger='button';
       intro.classList.add('manga-title-screen');
       const progress=safeProgress(),locked=commercePreviewLocked(documentData);
       intro.classList.toggle('manga-tap-cover',!locked&&!rereadPreview);
+      intro.dataset.startTrigger=locked||rereadPreview?'button':'tap';
       startButton.hidden=rereadPreview&&rereadSceneCount()===0;
       startButton.textContent=rereadPreview?'冒頭を試し読み':locked?'試し読みする':localStorage.getItem(storageKey()+':finished')?'もう一度読む':'読む';
-      continueButton.textContent='続きから読む（'+(progress+1)+'ページ目）';
+      continueButton.textContent='続きから読む';
       if(mangaOwned)firstReadNote.hidden=true;
       if(locked){firstReadNote.hidden=false;firstReadNote.textContent=documentData.scenes.length+'ページ目まで無料';}
       if(rereadPreview)rereadCopyButton.textContent=firstReadAmount==null?'購入して全文を読む':formatJPY(firstReadAmount)+'で全文を読む';

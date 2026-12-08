@@ -138,20 +138,23 @@
     hint.className = 'manga-cover-hint';
     hint.setAttribute('aria-label','表紙を開く');
     hint.textContent='読む';
-    const share=intro.querySelector('[data-work-share-id]')?.cloneNode(true);
+    const guide=document.createElement('button');
+    guide.type='button';guide.className='public-primary manga-start-guide';guide.textContent='タップしてはじめる';
+    intro.dataset.startTrigger='tap';
+    // The original cover already provides sharing. Never copy its share control into the transition layer.
+    intro.querySelectorAll('[data-public-share], [data-work-share-id], .public-share-work').forEach(node=>node.remove());
     const note=intro.querySelector('[data-player-part="publicFirstReadNote"]');
-    actions.replaceChildren();
+    actions.replaceChildren(guide);
     intro.append(hint);
     if(hostedWork(source)){
       if(note&&!note.hidden)actions.append(note);
-      if(share)actions.append(share);
     }
 
     const label = part(ending, 'publicEndingLabel');
     label.textContent = '読了';
     label.hidden = false;
     const toCover = part(ending, 'publicEndingCover');
-    return {intro,ending,hint,toCover};
+    return {intro,ending,hint,guide,toCover};
   }
 
   async function open(doc, {source,onClose,onEnd,onFinished,onPage,startAt=0,skipCover=false,owned=false,allowEndingAudio=true,retainPublicEnding=false} = {}) {
@@ -172,7 +175,7 @@
     const screens = playerScreens(doc,source);
     let resumeButton=null;
     if(startAt>0&&!skipCover){
-      resumeButton=document.createElement('button');resumeButton.type='button';resumeButton.className='public-secondary manga-resume';resumeButton.textContent='続きから読む（'+(startAt+1)+'ページ目）';
+      resumeButton=document.createElement('button');resumeButton.type='button';resumeButton.className='public-secondary manga-resume';resumeButton.textContent='続きから読む';
       screens.intro.querySelector('.public-intro-actions').append(resumeButton);
     }
     const back = document.createElement('button');
@@ -192,21 +195,20 @@
     return new Promise((resolve, reject) => {
       let opened = false, screen = 'loading', swipe = null, slide = null, settling = false, externalEnding=false, completed=false, disposed=false;
       const realEnding=retainPublicEnding?document.getElementById('publicEnding'):null;
-      const previous=document.createElement('button');previous.type='button';previous.className='manga-ending-previous';previous.textContent='‹ 最終ページへ';
-      screens.ending.append(previous);
-      const publicPrevious=realEnding?previous.cloneNode(true):null;
-      if(publicPrevious)realEnding.append(publicPrevious);
       let externalTouch=null;
       function resumeFromEnding(){
         if(screen!=='ending'||settling||disposed)return;
         if(externalEnding){externalEnding=false;realEnding.hidden=true;dialog.showModal();clearDrag();screens.ending.inert=false;screens.ending.classList.remove('manga-ending-reset');screens.ending.classList.add('is-visible');}
         unlockAudio();dragTo('page',0,-forward);releaseSlide('page',true);
       }
-      onTap(previous,resumeFromEnding);if(publicPrevious)onTap(publicPrevious,resumeFromEnding);
       function extStart(e){externalTouch=null;if(!externalEnding||e.touches.length!==1||e.target.closest('button,a,input,select,textarea,[role=button]')||(vertical&&realEnding.scrollTop>2))return;const t=e.touches[0];externalTouch={x:t.clientX,y:t.clientY};}
       function extEnd(e){const t=externalTouch;externalTouch=null;const q=e.changedTouches[0];if(!t||!q||!externalEnding)return;const dx=q.clientX-t.x,dy=q.clientY-t.y;const d=vertical?dy:dx,other=vertical?dx:dy;if(d*(-forward)>65&&Math.abs(other)<Math.abs(d)*.8)resumeFromEnding();}
       function extKey(e){if(externalEnding&&e.key===(vertical?'ArrowUp':forward===1?'ArrowRight':'ArrowLeft')&&!e.target.closest('button,a,input,textarea,select')){e.preventDefault();resumeFromEnding();}}
       function extWheel(e){if(externalEnding&&vertical&&e.deltaY<-35&&realEnding.scrollTop<=2){e.preventDefault();resumeFromEnding();}}
+      let externalMouse=null;
+      function extMouseStart(e){externalMouse=null;if(!externalEnding||e.pointerType!=='mouse'||e.button!==0||e.target.closest('button,a,input,select,textarea,[role=button]')||(vertical&&realEnding.scrollTop>2))return;externalMouse={id:e.pointerId,x:e.clientX,y:e.clientY};}
+      function extMouseEnd(e){const t=externalMouse;externalMouse=null;if(!t||t.id!==e.pointerId||!externalEnding)return;const dx=e.clientX-t.x,dy=e.clientY-t.y;const d=vertical?dy:dx,other=vertical?dx:dy;if(d*(-forward)>65&&Math.abs(other)<Math.abs(d)*.8)resumeFromEnding();}
+      realEnding?.addEventListener('pointerdown',extMouseStart);document.addEventListener('pointerup',extMouseEnd);
       realEnding?.addEventListener('wheel',extWheel,{passive:false});
       realEnding?.addEventListener('touchstart',extStart,{passive:true});realEnding?.addEventListener('touchend',extEnd,{passive:true});document.addEventListener('keydown',extKey);
       const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -289,7 +291,7 @@
         }
       }
       function cleanUp(keepEnding=false) {
-        if(disposed)return;disposed=true;retainedClose=null;publicPrevious?.remove();realEnding?.removeEventListener('wheel',extWheel);realEnding?.removeEventListener('touchstart',extStart);realEnding?.removeEventListener('touchend',extEnd);document.removeEventListener('keydown',extKey);
+        if(disposed)return;disposed=true;retainedClose=null;realEnding?.removeEventListener('pointerdown',extMouseStart);document.removeEventListener('pointerup',extMouseEnd);realEnding?.removeEventListener('wheel',extWheel);realEnding?.removeEventListener('touchstart',extStart);realEnding?.removeEventListener('touchend',extEnd);document.removeEventListener('keydown',extKey);
         try{frame.contentWindow.ahakoStopMangaAudio?.();}catch{}
         if(!keepEnding){endingSound?.dispose();if(endingSession===endingSound)endingSession=null;}
         clearTimeout(timeout);
@@ -370,6 +372,7 @@
         dragTo('page',0,forward);releaseSlide('page',true);
       }
       onTap(screens.hint,()=>startFromCover(true));
+      onTap(screens.guide,()=>startFromCover(true));
       if(resumeButton)onTap(resumeButton,()=>startFromCover(false));
       onTap(back,close);
       onTap(endBack,close);
