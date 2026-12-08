@@ -100,7 +100,7 @@ export function openMangaEditor(doc,initial,api){
       select.value=cmd?.action==='stop'&&channel==='bgm'?'stop':cmd?.src?(cmd.mangaScope==='node'?'node:'+cmd.mangaNode:cmd.mangaScope||'page'):empty;
       if(select.selectedIndex<0)select.value=empty;
     }
-    get('scope').value=scene.mangaTextDive?'dive':'page';get('words').value=scene.text||'';
+    const scope=get('scope');while(scope.options.length>2)scope.remove(2);for(const [i,node] of (page.route||[]).entries())scope.add(new Option(node.label||'カメラ '+(i+1),'node:'+i));scope.value=Number.isInteger(scene.mangaTextNode)?'node:'+scene.mangaTextNode:scene.mangaTextDive?'dive':'page';get('words').value=scene.text||'';
     get('effect').value=scene.mangaTextEffect||'fade';
     get('bgm-file').value=get('se-file').value='';
     const name=a=>a?._editorFileName||(!a?.src?'未設定':a.src.startsWith('blob:')||a.src.startsWith('data:')?'保存済み音源（名称なし）':a.src.split('/').pop().split('?')[0]);
@@ -109,7 +109,7 @@ export function openMangaEditor(doc,initial,api){
   }
   function rebuild(){
     get('page').replaceChildren(...m.project.pages.map((p,i)=>new Option((i+1)+'　'+p.title,i)));
-    refresh();frame.src='../manga-reader/immersive.html?v=manga-flow-3';
+    refresh();frame.src='../manga-reader/immersive.html?v=manga-studio-integrated-1';
   }
   function changed(){api.changed(index);send('ahako-manga-effects',{scenes:doc.scenes});}
   function audio(channel,file){
@@ -134,8 +134,8 @@ export function openMangaEditor(doc,initial,api){
     get(ch).onchange=()=>audio(ch);get(ch+'-file').onchange=e=>{if(e.target.files[0])audio(ch,e.target.files[0]);};
   }
   function updateWords(){
-    const scene=current();scene.text=get('words').value;scene.mangaTextEffect=get('effect').value;scene.mangaTextDive=get('scope').value==='dive';
-    api.changed(index);send('ahako-manga-text',{scene:{text:scene.text,mangaTextEffect:scene.mangaTextEffect,mangaTextDive:scene.mangaTextDive}});
+    const scene=current();scene.text=get('words').value;scene.mangaTextEffect=get('effect').value;scene.mangaTextDive=get('scope').value!=='page';if(get('scope').value.startsWith('node:'))scene.mangaTextNode=Number(get('scope').value.slice(5));else delete scene.mangaTextNode;
+    api.changed(index);send('ahako-manga-text',{scene:{text:scene.text,mangaTextEffect:scene.mangaTextEffect,mangaTextDive:scene.mangaTextDive,mangaTextNode:scene.mangaTextNode}});
   }
   get('words').onfocus=()=>api.beforeChange?.();
   get('words').oninput=updateWords;

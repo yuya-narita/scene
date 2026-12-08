@@ -1,4 +1,4 @@
-import {pageEffects} from './page-effects.mjs?v=manga-flow-3';
+import {pageEffects,renderMangaWords} from './page-effects.mjs?v=manga-studio-integrated-1';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
 import {ImmersiveRender} from './immersive-render.mjs?v=manga-publish-2';
@@ -451,6 +451,8 @@ window.addEventListener('message',event=>{
   if(event.data?.kind==='ahako-manga-hidden'){resetZoom();fx.hide();bodyVisible=false;return;}
   if(event.data?.kind==='ahako-manga-ending'){bodyVisible=false;fx.end(event.data.commands||[]);return;}
   if(event.data?.kind==='ahako-manga-text'){fx.words(event.data.scene);if(webtoon){Object.assign(webtoonScenes[pageIndex]||{},event.data.scene);updateWebtoonWords();}return;}
+  if(event.data?.kind==='ahako-manga-edit-update'){fx.update(event.data.scenes);if(webtoon){webtoonScenes=event.data.scenes||[];updateWebtoonWords();}return;}
+  if(event.data?.kind==='ahako-manga-audition'){fx.audition(event.data.cmd);return;}
   if(event.data?.kind==='ahako-manga-effects'){
     fx.hide();fx.load(event.data.scenes);if(webtoon){webtoonScenes=event.data.scenes||[];updateWebtoonWords();}if(bodyVisible){fx.page(pageIndex);fx.dive(active);}return;
   }
@@ -478,7 +480,7 @@ onTap(el('closeBook'),()=>{
 // are mounted; immersive pages use the same static renderer as page mode.
 let webtoonRows=[],webtoonScenes=[],webtoonOffset=0,webtoonFrame=0,webtoonObserver=null,webtoonFinished=false;
 function updateWebtoonWords(){
-  webtoonRows.forEach((row,i)=>{const scene=webtoonScenes[i];const words=row.querySelector('.webtoon-words');words.textContent=scene?.text&&!scene.mangaTextDive?scene.text:'';words.hidden=!words.textContent;});
+  webtoonRows.forEach((row,i)=>{const scene=webtoonScenes[i];const words=row.querySelector('.webtoon-words');renderMangaWords(words,scene,Boolean(scene?.text&&!scene.mangaTextDive&&!Number.isInteger(scene.mangaTextNode)));});
 }
 function mountWebtoon(row,i){
   if(row.querySelector('img,canvas'))return;

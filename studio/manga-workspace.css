@@ -3,3 +3,6 @@ dialog.manga-workspace[open]{box-sizing:border-box;position:fixed;inset:0;margin
 @media(max-width:640px){.manga-edit-body{flex-direction:column}.manga-edit-body aside{box-sizing:border-box;width:100%;max-height:30dvh;padding:.65rem}.manga-workspace nav{gap:.25rem}}
 
 .manga-live-card .desktop-live-action{width:100%;margin-top:6px;white-space:normal;text-align:center}.manga-live-card p{margin:4px 0;overflow-wrap:anywhere}.manga-live-note{font-size:12px;opacity:.7;line-height:1.5}
+
+#scenePlayer .manga-inline-preview{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:90;background:#090a0d;border-radius:inherit;}
+#scenePlayer.sp-cover-open .manga-inline-preview{display:none;}

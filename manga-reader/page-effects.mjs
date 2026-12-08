@@ -1,15 +1,39 @@
+// Render the supported common Scene typography on the manga overlay.
+export function renderMangaWords(layer,scene,show){
+  layer.hidden=!show;layer.textContent=show?scene.text:'';
+  layer.removeAttribute('style');if(!show)return;
+  const p=scene.presentation||{},t=p.text||{},f=p.frame||{},frame=String(f.type||'');
+  const bubble=frame.startsWith('handdrawn-')||scene.type==='dialogue';
+  const sizes={small:17,normal:21,large:26,xl:32,xxl:42,fullscreen:58,giant:78,breakout:100};
+  const pos=t.position||f.position||{},preset={'top-left':[.18,.18],top:[.5,.18],'top-right':[.82,.18],left:[.18,.5],center:[.5,.5],right:[.82,.5],'bottom-left':[.18,.82],bottom:[.5,.82],'bottom-right':[.82,.82]};
+  const xy=pos.preset==='custom'?[Number(pos.x),Number(pos.y)]:preset[pos.preset];
+  if(xy?.every(Number.isFinite)){layer.style.left=xy[0]*100+'%';layer.style.top=xy[1]*100+'%';layer.style.bottom='auto';layer.style.transform='translate(-50%,-50%)';}
+  layer.style.fontFamily=t.fontFamily==='sans'?'sans-serif':t.fontFamily==='mono'?'monospace':'serif';
+  if(typeof t.size==='number'&&t.size>0)layer.style.fontSize=Math.min(420,t.size)+'px';else if(sizes[t.size])layer.style.fontSize=sizes[t.size]+'px';
+  if(t.color)layer.style.color=t.color;else if(bubble)layer.style.color='#171512';
+  if(t.fontWeight)layer.style.fontWeight=t.fontWeight;if(t.fontStyle==='italic')layer.style.fontStyle='italic';
+  if(t.writingMode==='vertical-rl'){layer.style.writingMode='vertical-rl';layer.style.maxHeight='70%';}
+  if(['left','center','right'].includes(t.align))layer.style.textAlign=t.align;
+  if(Number.isFinite(t.opacity))layer.style.opacity=t.opacity;
+  if(Number.isFinite(t.lineHeight))layer.style.lineHeight=t.lineHeight;
+  if(Number.isFinite(t.letterSpacing))layer.style.letterSpacing=t.letterSpacing+'em';
+  if(Number.isFinite(t.angle))layer.style.rotate=t.angle+'deg';
+  if(t.outlineWidth>0){layer.style.webkitTextStroke=t.outlineWidth+'px '+(t.outlineColor||'#000');layer.style.paintOrder='stroke fill';}
+  if(bubble){layer.style.background=f.fill||'#fffdf8';layer.style.border='2px solid '+(f.stroke||'#171512');layer.style.borderRadius=frame==='handdrawn-voice'||!frame?'42%':'8px';layer.style.padding=`${Math.max(4,10+(Number(f.extraY)||0))}px ${Math.max(4,14+(Number(f.extraX)||0))}px`;}
+}
 // Scene audio follows the committed page; camera-node music starts once and persists.
 export function pageEffects(layer,soundButton){
   let scenes=[], index=-1, inside=false, visible=false, muted=false, ending=false, endingCommands=[];
   const tracks=new Map(), effects=new Set(), retiring=new Set();
   const fired=new Set(), started=new Set();
+  let routePosition=-1,lastTextKey="";
   function valid(src){
     try{const url=new URL(src,location.href);
       return (url.origin===location.origin && ['blob:','http:','https:'].includes(url.protocol)) ||
         (url.origin==='https://scene-studio-api.a-hako.workers.dev' && url.pathname.startsWith('/asset/'));
     }catch{return false;}
   }
-  function stop(item){item.stopped=true;item.audio.pause();cancelAnimationFrame(item.fade);item.audio.removeAttribute('src');item.audio.load();retiring.delete(item);}
+  function stop(item){item.stopped=true;clearTimeout(item.delayTimer);item.audio.pause();cancelAnimationFrame(item.fade);item.audio.removeAttribute('src');item.audio.load();retiring.delete(item);}
   function ramp(item,to,seconds,done){
     cancelAnimationFrame(item.fade);
     const from=item.audio.volume,start=performance.now();
@@ -65,31 +89,34 @@ export function pageEffects(layer,soundButton){
     audio.play().catch(failed);ramp(item,Math.max(0,Math.min(1,cmd.volume??1)),fade);
     return item;
   }
-  function once(cmd){const item=play(cmd);if(item){effects.add(item);item.audio.onended=()=>{effects.delete(item);stop(item);};}}
+  function once(cmd){const launch=()=>{let remaining=Math.max(1,Math.min(30,Math.round(Number(cmd.repeat??cmd.count)||1)));const next=()=>{const item=play(cmd,(Number(cmd.fadeIn)||0)/1000);if(item){effects.add(item);item.audio.onended=()=>{effects.delete(item);stop(item);if(--remaining>0)next();};}};next();};if(Number(cmd.delay)>0){const pending={cmd,audio:{pause(){},removeAttribute(){},load(){}},delayTimer:0};effects.add(pending);pending.delayTimer=setTimeout(()=>{effects.delete(pending);if(!pending.stopped)launch();},Math.min(30000,Number(cmd.delay)));}else launch();}
   function music(){
     for(const channel of ['bgm','ambient']){
-      let desired=null;
+      let desired=null,volumeCommand=null,stopCommand=null;
       if(visible||ending)for(let i=0;i<=index;i++)for(const cmd of scenes[i]?.audio||[]){
         if(cmd.channel!==channel)continue;
-        if(cmd.action==='stop')desired=null;
+        if(cmd.action==='stop'){desired=null;volumeCommand=null;stopCommand=cmd;}
+        if(cmd.action==='volume'&&desired)volumeCommand=cmd;
         if(['start','play'].includes(cmd.action)){
           if(cmd.mangaScope==='dive-continue'&&!started.has(cmd)){if(i===index&&inside)started.add(cmd);else continue;}
           if(cmd.mangaScope==='node'&&!started.has(cmd))continue;
-          desired=cmd;
+          desired=cmd;volumeCommand=null;stopCommand=null;
         }
       }
       if(desired?.mangaScope==='dive'&&!inside)desired=null;
-      if(ending)for(const cmd of endingCommands){if(cmd.channel!==channel)continue;if(cmd.action==='stop')desired=null;else if(cmd.src&&['start','play'].includes(cmd.action))desired=cmd;}
-      const old=tracks.get(channel);if(old?.cmd===desired||(!old&&!desired))continue;
-      if(old){tracks.delete(channel);retiring.add(old);ramp(old,0,visible?((old.cmd.fadeOut??(old.cmd.mangaScope==='dive'?300:0))/1000):0,()=>stop(old));}
-      if(desired){const item=play(desired,(desired.fadeIn??(desired.mangaScope==='dive'?300:0))/1000);if(item)tracks.set(channel,item);}
+      if(ending)for(const cmd of endingCommands){if(cmd.channel!==channel)continue;if(cmd.action==='stop'){desired=null;volumeCommand=null;stopCommand=cmd;}else if(cmd.action==='volume'&&desired)volumeCommand=cmd;else if(cmd.src&&['start','play'].includes(cmd.action)){desired=cmd;volumeCommand=null;stopCommand=null;}}
+      const old=tracks.get(channel);
+      const applyVolume=item=>{if(!item||!desired)return;const v=Math.max(0,Math.min(1,volumeCommand?.volume??desired.volume??1));if(item.targetVolume!==v){item.targetVolume=v;ramp(item,v,(volumeCommand?.fade??0)/1000);}};
+      if(old?.cmd===desired||(!old&&!desired)){applyVolume(old);continue;}
+      if(old){tracks.delete(channel);retiring.add(old);ramp(old,0,(visible||ending)?((stopCommand?.fadeOut??old.cmd.fadeOut??(old.cmd.mangaScope==='dive'?300:0))/1000):0,()=>stop(old));}
+      if(desired){const item=play(desired,(desired.fadeIn??(desired.mangaScope==='dive'?300:0))/1000);if(item){item.targetVolume=Math.max(0,Math.min(1,desired.volume??1));tracks.set(channel,item);if(volumeCommand)applyVolume(item);}}
     }
   }
   function render(trigger){
-    music();const scene=scenes[index],show=visible&&scene?.text&&(!scene.mangaTextDive||inside);
-    layer.hidden=!show;layer.textContent=show?scene.text:'';
-    if(show&&trigger&&scene.mangaTextEffect!=='none')layer.animate([{opacity:0},{opacity:1}],{duration:400});
-    if(visible&&trigger)for(const cmd of scene?.audio||[]){
+    music();const scene=scenes[index],show=visible&&scene?.text&&(!scene.mangaTextDive||inside)&&(!Number.isInteger(scene.mangaTextNode)||(inside&&routePosition>=scene.mangaTextNode));
+    const key=JSON.stringify([index,Boolean(show),scene?.text,scene?.presentation?.text,scene?.presentation?.frame,scene?.type]);
+    if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&trigger&&scene.mangaTextEffect!=='none'&&scene.presentation?.effect!=='none'){const duration=Math.max(0,Math.min(10000,(Number(scene.presentation?.effectTiming?.duration)||.4)*1000));layer.animate([{opacity:0},{opacity:1}],{duration});}}
+    if(visible&&trigger&&trigger!=='node')for(const cmd of scene?.audio||[]){
       if(['se','oneshot'].includes(cmd.channel)&&cmd.action!=='stop'&&cmd.mangaScope!=='node'&&cmd.src&&((cmd.mangaScope==='dive')===(trigger==='dive')))once(cmd);
     }
   }
@@ -101,10 +128,19 @@ export function pageEffects(layer,soundButton){
   return {
     unlock(){const ctx=context(true);warmMusic();for(const item of tracks.values()){if(!item.blocked||item.retrying)continue;item.retrying=true;item.audio.play().then(()=>{item.blocked=false;if(![...tracks.values(),...effects].some(i=>i.blocked)){soundButton.textContent=muted?'音 OFF':'♪';soundButton.setAttribute('aria-label','音の切り替え');}}).catch(()=>{}).finally(()=>{item.retrying=false;});}},
     load(value){started.clear();scenes=value||[];soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src));},
+    update(value){
+      const next=value||[];
+      const signature=c=>JSON.stringify([c.channel,c.action,c.src,c.mangaScope,c.mangaNode,c.loop,c.startAt]);
+      scenes=next.map((scene,i)=>{const before=scenes[i]?.audio||[];const used=new Set();return {...scene,audio:(scene.audio||[]).map(cmd=>{const old=before.find(c=>!used.has(c)&&signature(c)===signature(cmd));if(!old)return cmd;used.add(old);for(const k of Object.keys(old))if(!(k in cmd))delete old[k];Object.assign(old,cmd);return old;})};});
+      soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src));render(null);
+    },
+    audition(cmd){if(!cmd?.src)return;if(['se','oneshot'].includes(cmd.channel)){once(cmd);return;}const old=tracks.get(cmd.channel);if(old){stop(old);tracks.delete(cmd.channel);}const actual=(scenes[index]?.audio||[]).find(c=>c.channel===cmd.channel&&c.src===cmd.src)||cmd;started.add(actual);const item=play(actual,(Number(actual.fadeIn)||0)/1000);if(item){item.targetVolume=actual.volume??1;tracks.set(cmd.channel,item);}},
     words(scene){if(index>=0){Object.assign(scenes[index],scene);render(null);}},
-    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();render(change?'page':null);},
+    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();render(change?'page':null);},
     position(p){
       if(!visible||!inside)return;
+      const node=scenes[index]?.mangaTextNode,was=routePosition;routePosition=p;
+      if(Number.isInteger(node)&&(was>=node)!==(p>=node))render('node');
       let updateMusic=false;
       for(const cmd of scenes[index]?.audio||[]){
         if(cmd.mangaScope!=='node'||!cmd.src||cmd.action==='stop'||!Number.isInteger(cmd.mangaNode)||p<cmd.mangaNode)continue;
@@ -113,7 +149,7 @@ export function pageEffects(layer,soundButton){
       }
       if(updateMusic)music();
     },
-    dive(v){if(v===inside)return;inside=v;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);},
+    dive(v){if(v===inside)return;inside=v;routePosition=-1;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);},
     end(commands=[]){ending=true;endingCommands=commands;visible=false;inside=false;for(const e of effects)stop(e);effects.clear();render(null);},
     hide(){ending=false;endingCommands=[];visible=false;inside=false;started.clear();buffers.clear();render(null);for(const i of [...effects,...retiring])stop(i);effects.clear();}
   };
