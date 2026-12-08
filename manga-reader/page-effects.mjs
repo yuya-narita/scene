@@ -1,5 +1,5 @@
 // Render the supported common Scene typography on the manga overlay.
-export function renderMangaWords(layer,scene,show){
+function renderMangaWord(layer,scene,show){
   layer.hidden=!show;layer.textContent=show?scene.text:'';
   layer.removeAttribute('style');if(!show)return;
   const p=scene.presentation||{},t=p.text||{},f=p.frame||{},frame=String(f.type||'');
@@ -20,6 +20,30 @@ export function renderMangaWords(layer,scene,show){
   if(Number.isFinite(t.angle))layer.style.rotate=t.angle+'deg';
   if(t.outlineWidth>0){layer.style.webkitTextStroke=t.outlineWidth+'px '+(t.outlineColor||'#000');layer.style.paintOrder='stroke fill';}
   if(bubble){layer.style.background=f.fill||'#fffdf8';layer.style.border='2px solid '+(f.stroke||'#171512');layer.style.borderRadius=frame==='handdrawn-voice'||!frame?'42%':'8px';layer.style.padding=`${Math.max(4,10+(Number(f.extraY)||0))}px ${Math.max(4,14+(Number(f.extraX)||0))}px`;}
+}
+// The original Scene text is layer 0; additional layers have stable IDs.
+export function mangaWordEntries(scene){
+  if(!scene)return [];
+  const extra=Array.isArray(scene.mangaTextLayers)?scene.mangaTextLayers:[];
+  const seen=new Set(['primary']);
+  return [{id:'primary',scene},...extra.slice(0,49).filter(item=>{
+    if(!item||typeof item.id!=='string'||!item.id||seen.has(item.id))return false;
+    seen.add(item.id);return true;
+  }).map(item=>({id:item.id,scene:item}))];
+}
+export function mangaWordKey(scene){return JSON.stringify(mangaWordEntries(scene).map(({id,scene:s})=>[id,s.text,s.type,s.presentation?.text,s.presentation?.frame,s.mangaTextPlacement]));}
+export function renderMangaWords(layer,scene,show){
+  const key=show?mangaWordKey(scene):'';
+  if(layer.dataset.wordsKey===key)return;
+  layer.dataset.wordsKey=key;
+  layer.removeAttribute('style');
+  layer.replaceChildren();
+  const entries=show?mangaWordEntries(scene).filter(({scene:s})=>typeof s.text==='string'&&s.text.trim()):[];
+  layer.hidden=!entries.length;
+  for(const {id,scene:s} of entries){
+    const word=document.createElement('div');word.className='manga-word';word.dataset.wordId=id;
+    renderMangaWord(word,s,true);layer.append(word);
+  }
 }
 // Scene audio follows the committed page; camera-node music starts once and persists.
 export function pageEffects(layer,soundButton){
@@ -113,8 +137,8 @@ export function pageEffects(layer,soundButton){
     }
   }
   function render(trigger){
-    music();const scene=scenes[index],show=visible&&!inside&&scene?.text;
-    const key=JSON.stringify([index,Boolean(show),scene?.text,scene?.presentation?.text,scene?.presentation?.frame,scene?.type,scene?.mangaTextPlacement]);
+    music();const scene=scenes[index],show=visible&&!inside&&mangaWordEntries(scene).some(({scene:s})=>typeof s.text==='string'&&s.text.trim());
+    const key=JSON.stringify([index,Boolean(show),mangaWordKey(scene)]);
     if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&trigger&&scene.mangaTextEffect!=='none'&&scene.presentation?.effect!=='none'){const duration=Math.max(0,Math.min(10000,(Number(scene.presentation?.effectTiming?.duration)||.4)*1000));layer.animate([{opacity:0},{opacity:1}],{duration});}}
     if(visible&&trigger&&trigger!=='node')for(const cmd of scene?.audio||[]){
       if(['se','oneshot'].includes(cmd.channel)&&cmd.action!=='stop'&&cmd.mangaScope!=='node'&&cmd.src&&((cmd.mangaScope==='dive')===(trigger==='dive')))once(cmd);

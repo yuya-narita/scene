@@ -117,3 +117,11 @@ main {
 /* Editing handles are enabled only by the embedded Studio preview. */
 .manga-placement-edit #pageWords,.manga-placement-edit .webtoon-words{pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;outline:2px solid #e3d75a;outline-offset:3px;z-index:5;}
 .manga-placement-edit #pageWords:active,.manga-placement-edit .webtoon-words:active{cursor:grabbing;}
+
+/* Phase 3: a page owns independent overlay words, not a single box. */
+#pageWords,.webtoon-words{position:absolute;inset:0;transform:none;width:auto;max-width:none;padding:0;background:transparent;border:0;border-radius:0;pointer-events:none;}
+#pageWords[hidden],.webtoon-words[hidden]{display:none;}
+.manga-word{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);background:#101010d9;color:white;border-radius:5px;padding:.55em .85em;white-space:pre-wrap;overflow-wrap:anywhere;width:max-content;max-width:88%;text-align:center;pointer-events:none;font:1.05rem/1.55 serif;}
+.manga-placement-edit #pageWords,.manga-placement-edit .webtoon-words{pointer-events:none;outline:none;cursor:inherit;z-index:auto;}
+.manga-placement-edit .manga-word.is-placement-selected{pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;outline:2px solid #e3d75a;outline-offset:3px;z-index:5;}
+.manga-placement-edit .manga-word.is-placement-selected:active{cursor:grabbing;}
