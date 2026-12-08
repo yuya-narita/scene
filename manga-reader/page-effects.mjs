@@ -64,7 +64,7 @@ function renderMangaWord(layer,scene,show){
   const xy=pos.preset==='custom'?[Number(pos.x),Number(pos.y)]:preset[pos.preset];
   if(xy?.every(Number.isFinite)){layer.style.left=xy[0]*100+'%';layer.style.top=xy[1]*100+'%';layer.style.bottom='auto';layer.style.transform='translate(-50%,-50%)';}
   layer.style.fontFamily=t.fontFamily==='sans'?'sans-serif':t.fontFamily==='mono'?'monospace':'serif';
-  if(typeof t.size==='number'&&t.size>0)layer.style.fontSize=Math.min(420,t.size)+'px';else if(sizes[t.size])layer.style.fontSize=sizes[t.size]+'px';
+  if(typeof t.size==='number'&&t.size>0)layer.style.fontSize=Math.min(420,t.size)+'px';else if(sizes[t.size])layer.style.fontSize=sizes[t.size]+'px';else if(scene.mangaTextPlacement?.mode==='page')layer.style.fontSize='16.8px';
   if(t.color)layer.style.color=t.color;else if(bubble)layer.style.color='#171512';
   if(t.fontWeight)layer.style.fontWeight=t.fontWeight;if(t.fontStyle==='italic')layer.style.fontStyle='italic';
   if(t.writingMode==='vertical-rl'){layer.style.writingMode='vertical-rl';layer.style.maxHeight='70%';}
@@ -72,7 +72,7 @@ function renderMangaWord(layer,scene,show){
   if(Number.isFinite(t.opacity))layer.style.opacity=t.opacity;
   if(Number.isFinite(t.lineHeight))layer.style.lineHeight=t.lineHeight;
   if(Number.isFinite(t.letterSpacing))layer.style.letterSpacing=t.letterSpacing+'em';
-  if(Number.isFinite(t.angle))layer.style.rotate=t.angle+'deg';
+  if(Number.isFinite(t.angle)){layer.style.rotate=t.angle+'deg';layer.style.setProperty('--manga-word-angle',t.angle+'deg');}
   if(t.outlineWidth>0){layer.style.webkitTextStroke=t.outlineWidth+'px '+(t.outlineColor||'#000');layer.style.paintOrder='stroke fill';}
   if(bubble){
     layer.style.padding=`max(0px, calc(max(10px, .65em) + ${Math.max(-80,Math.min(180,Number(f.extraY)||0))}px)) max(0px, calc(max(14px, .9em) + ${Math.max(-80,Math.min(180,Number(f.extraX)||0))}px))`;

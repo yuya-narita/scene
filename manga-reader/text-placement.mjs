@@ -2,6 +2,15 @@
 // world coordinates use the same perspective projection as ImmersiveRender.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const finite=Number.isFinite;
+// Authoring pixels are defined at a 360px-wide page, independent of device,
+// original image resolution, or DPR. Keep the outer anchor in display pixels;
+// scale its logical contents together, including line wrapping and frames.
+export const MANGA_PAGE_REFERENCE_WIDTH=360;
+export function pageTextMetrics(rect){
+  if(!rect||![rect.w,rect.h].every(finite)||rect.w<=0||rect.h<=0)return null;
+  const scale=rect.w/MANGA_PAGE_REFERENCE_WIDTH;
+  return {scale,width:MANGA_PAGE_REFERENCE_WIDTH,height:rect.h/scale};
+}
 export function geometry(rect,camera){
   const focal=Math.max(rect.w/920,rect.h/780)*395*camera.zoom/Math.tan(camera.fov*Math.PI/360);
   const vz=Math.max(270,camera.aimZ-camera.z);
@@ -46,4 +55,13 @@ export function positionText(layer,placement,{screen,page,world,inside=false}={}
     pt={x:rect.x+clamp(placement.x,0,1)*rect.w,y:rect.y+clamp(placement.y,0,1)*rect.h};
   }
   Object.assign(layer.style,{left:pt.x+'px',top:pt.y+'px',bottom:'auto',transform:'translate(-50%,-50%)'});
+  const metrics=placement.mode==='page'?pageTextMetrics(rect):null;
+  if(metrics){
+    layer.style.maxWidth=metrics.width*.88+'px';
+    if(layer.style.writingMode==='vertical-rl')layer.style.maxHeight=metrics.height*.70+'px';
+    // Translation is not scaled or rotated: the anchor remains exactly at pt.
+    layer.style.rotate='none';
+    layer.style.transformOrigin='50% 50%';
+    layer.style.transform=`translate(-50%,-50%) rotate(var(--manga-word-angle,0deg)) scale(${metrics.scale})`;
+  }
 }

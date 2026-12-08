@@ -1,5 +1,5 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-overview-effects-6';
-import {positionText,relativePoint} from './text-placement.mjs?v=2';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-page-scale-1';
+import {positionText,relativePoint} from './text-placement.mjs?v=3-page-scale';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
 import {ImmersiveRender} from './immersive-render.mjs?v=manga-overview-layers-4';
