@@ -1782,6 +1782,7 @@
   }
 
   function returnToCover() {
+    window.AhakoMangaBridge?.closeRetained?.();
     if(documentData?.extensions?.ahakoManga&&firstReadEnabled()&&completedFirstRead()){
       const doc=documentData;rereadPreview=true;
       resolveRereadPreview(doc,ownCopyReady).then(value=>{if(documentData===doc){rereadPreview=value;syncFirstReadCover();}});
@@ -1842,6 +1843,7 @@
       const shown=await window.AhakoMangaBridge.open({...doc,scenes:doc.scenes.slice(0,limit),extensions:{ahakoManga:{...manga,resources,project:{...manga.project,pages}}}},{
         source:new URL(source(),location.href).href,startAt,skipCover,
         allowEndingAudio:!rereadPreview&&!commercePreviewLocked(doc),
+        retainPublicEnding:!rereadPreview&&!commercePreviewLocked(doc),
         onPage(index){if(!rereadPreview)try{localStorage.setItem(storageKey(),String(index));}catch(_){}},
         onClose(){if(skipCover)returnToCover();else location.assign(new URL('./bookstore/manga/',location.href));},
         onEnd(){
@@ -1970,6 +1972,7 @@
 
 
   function showIntro() {
+    window.AhakoMangaBridge?.closeRetained?.();
     window.AhakoMangaBridge?.stopEndingAudio?.();
     sceneReachReady=false;void sceneReachTracker?.flush();
     intro.dataset.startTrigger=['center','bottom','tap'].includes(documentData?.cover?.startTrigger)?documentData.cover.startTrigger:'bottom';

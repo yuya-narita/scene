@@ -1,6 +1,6 @@
 // Scene audio follows the committed page; camera-node music starts once and persists.
 export function pageEffects(layer,soundButton){
-  let scenes=[], index=-1, inside=false, visible=false, muted=false;
+  let scenes=[], index=-1, inside=false, visible=false, muted=false, ending=false, endingCommands=[];
   const tracks=new Map(), effects=new Set(), retiring=new Set();
   const fired=new Set(), started=new Set();
   function valid(src){
@@ -69,7 +69,7 @@ export function pageEffects(layer,soundButton){
   function music(){
     for(const channel of ['bgm','ambient']){
       let desired=null;
-      if(visible)for(let i=0;i<=index;i++)for(const cmd of scenes[i]?.audio||[]){
+      if(visible||ending)for(let i=0;i<=index;i++)for(const cmd of scenes[i]?.audio||[]){
         if(cmd.channel!==channel)continue;
         if(cmd.action==='stop')desired=null;
         if(['start','play'].includes(cmd.action)){
@@ -79,6 +79,7 @@ export function pageEffects(layer,soundButton){
         }
       }
       if(desired?.mangaScope==='dive'&&!inside)desired=null;
+      if(ending)for(const cmd of endingCommands){if(cmd.channel!==channel)continue;if(cmd.action==='stop')desired=null;else if(cmd.src&&['start','play'].includes(cmd.action))desired=cmd;}
       const old=tracks.get(channel);if(old?.cmd===desired||(!old&&!desired))continue;
       if(old){tracks.delete(channel);retiring.add(old);ramp(old,0,visible?((old.cmd.fadeOut??(old.cmd.mangaScope==='dive'?300:0))/1000):0,()=>stop(old));}
       if(desired){const item=play(desired,(desired.fadeIn??(desired.mangaScope==='dive'?300:0))/1000);if(item)tracks.set(channel,item);}
@@ -101,7 +102,7 @@ export function pageEffects(layer,soundButton){
     unlock(){const ctx=context(true);warmMusic();for(const item of tracks.values()){if(!item.blocked||item.retrying)continue;item.retrying=true;item.audio.play().then(()=>{item.blocked=false;if(![...tracks.values(),...effects].some(i=>i.blocked)){soundButton.textContent=muted?'音 OFF':'♪';soundButton.setAttribute('aria-label','音の切り替え');}}).catch(()=>{}).finally(()=>{item.retrying=false;});}},
     load(value){started.clear();scenes=value||[];soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src));},
     words(scene){if(index>=0){Object.assign(scenes[index],scene);render(null);}},
-    page(n){const change=n!==index||!visible;if(change){for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();render(change?'page':null);},
+    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();render(change?'page':null);},
     position(p){
       if(!visible||!inside)return;
       let updateMusic=false;
@@ -113,6 +114,7 @@ export function pageEffects(layer,soundButton){
       if(updateMusic)music();
     },
     dive(v){if(v===inside)return;inside=v;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);},
-    hide(){visible=false;inside=false;started.clear();buffers.clear();render(null);for(const i of [...effects,...retiring])stop(i);effects.clear();}
+    end(commands=[]){ending=true;endingCommands=commands;visible=false;inside=false;for(const e of effects)stop(e);effects.clear();render(null);},
+    hide(){ending=false;endingCommands=[];visible=false;inside=false;started.clear();buffers.clear();render(null);for(const i of [...effects,...retiring])stop(i);effects.clear();}
   };
 }
