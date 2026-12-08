@@ -1,4 +1,4 @@
-import {pageEffects,renderMangaWords,mangaWordEntries} from './page-effects.mjs?v=manga-overview-layers-4';
+import {pageEffects,renderMangaWords,mangaWordEntries,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-overview-effects-5';
 import {positionText,relativePoint} from './text-placement.mjs?v=2';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -8,7 +8,7 @@ const el=id=>document.getElementById(id);
 const fx=pageEffects(el('pageWords'),el('soundToggle'));
 let bodyVisible=false,guideShown=false;
 function beginReading(){
-  bodyVisible=true;fx.page(pageIndex);
+  bodyVisible=true;fx.page(pageIndex);if(webtoon)updateWebtoonWords();
   if(!guideShown&&pageIndex===0){
     guideShown=true;const guide=el('swipeGuide');
     guide.textContent=webtoon?'上下にスクロールして読む':(vertical?'上':forward===1?'右':'左')+'へスワイプで次のページ';
@@ -45,7 +45,7 @@ function setPlacementMode(mode,seek,wordId='primary'){
   placementMode=['screen','page'].includes(mode)&&(!active||seek)?mode:null;
   placementWord=typeof wordId==='string'?wordId:'primary';
   stage.classList.toggle('manga-placement-edit',Boolean(placementMode));
-  if(placementMode){resetZoom();if(seek&&active)goPage(0,false);}
+  if(placementMode){fx.stopWords();if(webtoon)for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));resetZoom();if(seek&&active)goPage(0,false);}
   positionCurrentWords();if(webtoon)updateWebtoonWords();
 }
 function placementPoint(e,state){
@@ -227,7 +227,7 @@ function activeUI(value) {
   if(value)setPlacementMode(null);
   active=value;fx.dive(value);if(value)el('swipeGuide').hidden=true;
   stage.classList.toggle('spatial',value);
-  if(webtoon){el('webtoonScroll').hidden=value;surface.hidden=!value;if(!value){restoreWebtoonScroll();updateWebtoonWords();}}
+  if(webtoon){el('webtoonScroll').hidden=value;surface.hidden=!value;if(value){for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));}else{restoreWebtoonScroll();updateWebtoonWords();}}
   el('routeControls').hidden=!value;
   el('pageControls').hidden=value;
 
@@ -523,9 +523,11 @@ onTap(el('nextPage'),()=>turnPage(1));
 window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==parent||!page)return;
   if(event.data?.kind==='ahako-manga-select'&&Number.isInteger(event.data.index)){changePage(event.data.index,false);return;}
-  if(event.data?.kind==='ahako-manga-hidden'){resetZoom();fx.hide();bodyVisible=false;return;}
-  if(event.data?.kind==='ahako-manga-ending'){bodyVisible=false;fx.end(event.data.commands||[]);return;}
+  if(event.data?.kind==='ahako-manga-hidden'){resetZoom();fx.hide();bodyVisible=false;if(webtoon)updateWebtoonWords();return;}
+  if(event.data?.kind==='ahako-manga-ending'){bodyVisible=false;fx.end(event.data.commands||[]);if(webtoon)updateWebtoonWords();return;}
   if(event.data?.kind==='ahako-manga-text'){fx.words(event.data.scene);if(webtoon){Object.assign(webtoonScenes[pageIndex]||{},event.data.scene);updateWebtoonWords();}positionCurrentWords();return;}
+  if(event.data?.kind==='ahako-manga-replay-words'&&editorPreview){setPlacementMode(null);if(active)goPage(0,false);if(webtoon){const row=webtoonRows[pageIndex];if(row)playMangaWords(row.querySelector('.webtoon-words'),webtoonScenes[pageIndex]);}else fx.replayWords();return;}
+  if(event.data?.kind==='ahako-manga-stop-words'&&editorPreview){fx.stopWords();if(webtoon)for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));return;}
   if(event.data?.kind==='ahako-manga-placement-mode'&&editorPreview){setPlacementMode(event.data.mode,event.data.seek,event.data.wordId);return;}
   if(event.data?.kind==='ahako-manga-edit-update'){fx.update(event.data.scenes);if(webtoon){webtoonScenes=event.data.scenes||[];updateWebtoonWords();}positionCurrentWords();return;}
   if(event.data?.kind==='ahako-manga-audition'){fx.audition(event.data.cmd);return;}
@@ -555,8 +557,19 @@ onTap(el('closeBook'),()=>{
 // Continuous pages retain their actual aspect ratio. Only nearby page pixels
 // are mounted; immersive pages use the same static renderer as page mode.
 let webtoonRows=[],webtoonScenes=[],webtoonOffset=0,webtoonFrame=0,webtoonObserver=null,webtoonFinished=false;
+function updateWebtoonWordVisibility(){
+  const scroller=el('webtoonScroll');if(editorPreview||active||!scroller)return;
+  const bounds=scroller.getBoundingClientRect();
+  for(const [i,row] of webtoonRows.entries()){
+    const rect=row.getBoundingClientRect(),visible=bodyVisible&&!scroller.hidden&&rect.bottom>bounds.top&&rect.top<bounds.bottom;
+    const words=row.querySelector('.webtoon-words');
+    if(visible&&row.dataset.wordsVisible!=='true'){row.dataset.wordsVisible='true';playMangaWords(words,webtoonScenes[i]);}
+    else if(!visible&&row.dataset.wordsVisible==='true'){delete row.dataset.wordsVisible;stopMangaWords(words);}
+  }
+}
 function updateWebtoonWords(){
   webtoonRows.forEach((row,i)=>{const scene=webtoonScenes[i];const words=row.querySelector('.webtoon-words');renderMangaWords(words,scene,Boolean(scene));const box={x:0,y:0,w:row.clientWidth,h:row.clientHeight};layoutWords(words,scene,box,box,false,i===pageIndex);});
+  updateWebtoonWordVisibility();
 }
 function mountWebtoon(row,i){
   if(row.querySelector('img,canvas'))return;
@@ -618,6 +631,7 @@ function setupWebtoon(scenes){
       const i=webtoonRows.findIndex(row=>row.getBoundingClientRect().bottom>at);
       const next=i<0?webtoonRows.length-1:i;
       if(next!==pageIndex)changePage(next,false,false);
+      updateWebtoonWordVisibility();
       if(scroller.scrollTop>0&&scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-3)finishWebtoon();
     });
   },{passive:true});
@@ -635,7 +649,7 @@ async function start(event){
   try{
     project=parseImmersive(JSON.stringify(event.data.project));
     fx.load(event.data.scenes);
-    editorPreview=event.data.editorPreview===true;
+    editorPreview=event.data.editorPreview===true;fx.setEditorPreview(editorPreview);
     webtoon=project.readingDirection==='webtoon';
     vertical=webtoon||project.readingDirection==='vertical';
     stage.classList.toggle('vertical-reading',vertical&&!webtoon);stage.classList.toggle('webtoon-reading',webtoon);

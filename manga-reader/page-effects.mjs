@@ -3,7 +3,7 @@ function renderMangaWord(layer,scene,show){
   layer.hidden=!show;layer.textContent=show?scene.text:'';
   layer.removeAttribute('style');if(!show)return;
   const p=scene.presentation||{},t=p.text||{},f=p.frame||{},frame=String(f.type||'');
-  const bubble=frame.startsWith('handdrawn-')||scene.type==='dialogue';
+  const bubble=frame.startsWith('handdrawn-')||(!frame&&scene.type==='dialogue');
   const sizes={small:17,normal:21,large:26,xl:32,xxl:42,fullscreen:58,giant:78,breakout:100};
   const pos=t.position||f.position||{},preset={'top-left':[.18,.18],top:[.5,.18],'top-right':[.82,.18],left:[.18,.5],center:[.5,.5],right:[.82,.5],'bottom-left':[.18,.82],bottom:[.5,.82],'bottom-right':[.82,.82]};
   const xy=pos.preset==='custom'?[Number(pos.x),Number(pos.y)]:preset[pos.preset];
@@ -19,7 +19,14 @@ function renderMangaWord(layer,scene,show){
   if(Number.isFinite(t.letterSpacing))layer.style.letterSpacing=t.letterSpacing+'em';
   if(Number.isFinite(t.angle))layer.style.rotate=t.angle+'deg';
   if(t.outlineWidth>0){layer.style.webkitTextStroke=t.outlineWidth+'px '+(t.outlineColor||'#000');layer.style.paintOrder='stroke fill';}
-  if(bubble){layer.style.background=f.fill||'#fffdf8';layer.style.border='2px solid '+(f.stroke||'#171512');layer.style.borderRadius=frame==='handdrawn-voice'||!frame?'42%':'8px';layer.style.padding=`${Math.max(4,10+(Number(f.extraY)||0))}px ${Math.max(4,14+(Number(f.extraX)||0))}px`;}
+  if(bubble){layer.style.background=f.fill||(frame==='handdrawn-dark'?'#171512':frame==='handdrawn-panel'?'#fffdf8bb':'#fffdf8');layer.style.border=`${frame==='handdrawn-double'?'4px double':frame==='handdrawn-dashed'?'2px dashed':'2px solid'} ${f.stroke||'#171512'}`;layer.style.borderRadius=frame==='handdrawn-voice'||!frame?'42%':frame==='handdrawn-narration'?'2px':'8px';layer.style.padding=`${Math.max(0,10+(Number(f.extraY)||0))}px ${Math.max(0,14+(Number(f.extraX)||0))}px`;if(frame==='handdrawn-dark'&&!t.color)layer.style.color='#fff';}
+  if(frame==='none'){layer.style.background='transparent';layer.style.padding='0';}
+  const shell=document.createElement('div'),motion=document.createElement('div'),ink=document.createElement('span');
+  shell.className='manga-word-shell';motion.className='manga-word-motion';ink.className='manga-word-ink';
+  layer._mangaText=scene.text;ink.textContent=scene.text;
+  if(['horizontal','vertical','both'].includes(t.flip))ink.style.scale=t.flip==='horizontal'?'-1 1':t.flip==='vertical'?'1 -1':'-1 -1';
+  for(const prop of ['background','border','borderRadius','padding']){if(layer.style[prop])motion.style[prop]=layer.style[prop];layer.style.removeProperty(prop.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()));}
+  layer.classList.add('manga-word-v4');motion.append(ink);shell.append(motion);layer.replaceChildren(shell);
 }
 // The original Scene text is layer 0; additional layers have stable IDs.
 export function mangaWordEntries(scene){
@@ -31,7 +38,7 @@ export function mangaWordEntries(scene){
     seen.add(item.id);return true;
   }).map(item=>({id:item.id,scene:item}))];
 }
-export function mangaWordKey(scene){return JSON.stringify(mangaWordEntries(scene).map(({id,scene:s})=>[id,s.text,s.type,s.presentation?.text,s.presentation?.frame,s.mangaTextPlacement]));}
+export function mangaWordKey(scene){return JSON.stringify(mangaWordEntries(scene).map(({id,scene:s})=>[id,s.text,s.type,s.presentation?.text,s.presentation?.frame,s.presentation?.effect,s.presentation?.effectTiming,s.presentation?.typing,s.presentation?.disappear,s.mangaTextPlacement]));}
 export function renderMangaWords(layer,scene,show){
   const key=show?mangaWordKey(scene):'';
   if(layer.dataset.wordsKey===key)return;
@@ -45,12 +52,67 @@ export function renderMangaWords(layer,scene,show){
     renderMangaWord(word,s,true);layer.append(word);
   }
 }
+const mangaEntranceNames={"auto": "spAutoFadeRise13", "fade": "spOriginalFade", "pop": "spOriginalPop", "blur": "spOriginalBlur", "whisper": "spOriginalWhisperEnter", "loud": "spOriginalLoud", "pulse": "spOriginalPulse", "shake": "spOriginalShake", "tilt": "spOriginalTiltEnter", "slow": "spOriginalSlow", "slam": "spFxSlamV2", "burst": "spFxBurstV2", "glitchHit": "spFxGlitchHitV2", "glitchHitRight": "spFxGlitchHitRightV2", "rush": "spFxRushV2", "impact": "spFxImpactAhako", "scream": "spFxScreamAhako", "stretch": "spFxStretchAhako", "murmur": "spFxMurmurAhako", "flash": "spFxFlashAhako", "break": "spFxBreakAhako", "bounce": "spFxBounceAhako", "fadeRise": "spAutoFadeRise13", "softRise": "spAutoSoftRise13", "settle": "spAutoSettle13", "whisperIn": "spAutoWhisper13", "emphasis": "spAutoEmphasis13"};
+const effectNumber=(value,fallback,min,max)=>Number.isFinite(Number(value))&&value!==null&&value!==''?Math.max(min,Math.min(max,Number(value))):fallback;
+function resetMangaWordEffects(layer){
+  for(const word of layer.children){
+    const shell=word.querySelector('.manga-word-shell'),motion=word.querySelector('.manga-word-motion'),ink=word.querySelector('.manga-word-ink');
+    if(!shell||!motion||!ink)continue;
+    for(const node of [shell,motion,ink]){node.style.animation='';node.style.translate='';node.getAnimations?.().forEach(a=>a.cancel());}
+    if(ink.querySelector('.manga-typing-glyph'))ink.textContent=word._mangaText;
+  }
+}
+export function playMangaWords(layer,scene){
+  resetMangaWordEffects(layer);
+  if(layer.hidden||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;
+  const entries=new Map(mangaWordEntries(scene).map(({id,scene:s})=>[id,s]));
+  const visible=[...layer.children].map(word=>({word,s:entries.get(word.dataset.wordId)})).filter(x=>x.s);
+  const globalExit=visible.map(({s})=>s.presentation?.disappear).filter(d=>d?.scope==='visible'&&Number(d.after)>0).sort((a,b)=>Number(a.after)-Number(b.after))[0];
+  const vectors={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0],'top-left':[-1,-1],'top-right':[1,-1],'bottom-left':[-1,1],'bottom-right':[1,1]};
+  for(const {word,s} of visible){
+    const p=s.presentation||{},t=p.text||{},timing=p.effectTiming||{},shell=word.querySelector('.manga-word-shell'),motion=word.querySelector('.manga-word-motion'),ink=word.querySelector('.manga-word-ink');
+    const duration=effectNumber(timing.duration,.8,.08,6)*1000,delay=effectNumber(timing.delay,0,0,30)*1000;
+    const frameSync=p.frame?.motion==='sync',target=frameSync?motion:ink;
+    const effect=p.effect||'none',typing=p.typing?.enabled||effect==='typewriter';
+    const wait=delay>0?`mangaWait 1ms step-end ${delay}ms backwards`:'';
+    const own=p.disappear,exit=Number(own?.after)>0&&(!globalExit||Number(own.after)<=Number(globalExit.after))?own:globalExit;
+    const animations=wait?[wait]:[];
+    if(exit){
+      const after=effectNumber(exit.after,0,0,120000),fade=effectNumber(exit.fade,700,100,4000);
+      const v=vectors[String(exit.motion||'').replace(/^up/,'top').replace(/^down/,'bottom')]||[0,0];
+      shell.style.setProperty('--manga-exit-x',`${v[0]*Math.max(60,Math.min(240,layer.clientWidth*.3))}px`);
+      shell.style.setProperty('--manga-exit-y',`${v[1]*Math.max(60,Math.min(240,layer.clientHeight*.2))}px`);
+      const name=exit.motion==='shatter'?'spDisappearShatter':exit.motion==='explode'?'spDisappearExplode':'mangaExit';
+      animations.push(`${name} ${fade}ms ease-out ${after}ms forwards`);
+    }
+    shell.style.animation=animations.join(', ');
+    const vector=vectors[t.entryDirection];
+    if(vector&&target.animate){const dx=vector[0]*Math.max(48,Math.min(240,layer.clientWidth*.28)),dy=vector[1]*Math.max(48,Math.min(240,layer.clientHeight*.18));target.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration,delay,fill:'backwards',easing:'cubic-bezier(.18,.72,.24,1)'});}
+    if(typing){
+      const chars=Array.from(word._mangaText||'');if(chars.length>2000)continue;
+      const speed=effectNumber(p.typing?.speed,55,10,250),frag=document.createDocumentFragment();
+      for(let i=0;i<chars.length;i++){
+        const span=document.createElement('span');span.className='manga-typing-glyph';span.textContent=chars[i];span.style.animation=`mangaGlyph 1ms step-end ${delay+(i+1)*speed}ms backwards`;
+        if(p.typing?.cursor!==false&&chars[i]!=='\n'){const cursor=document.createElement('span');cursor.className='manga-typing-cursor';cursor.setAttribute('aria-hidden','true');cursor.textContent='▍';cursor.style.animation=`mangaCursor ${speed}ms step-end ${delay+i*speed}ms`;span.append(cursor);}
+        frag.append(span);
+      }
+      ink.replaceChildren(frag);
+    }else if(Object.hasOwn(mangaEntranceNames,effect)){
+      const name=effect==='stretch'&&t.writingMode==='vertical-rl'?'spFxStretchVerticalAhako':mangaEntranceNames[effect];
+      const easing=effect.startsWith('glitchHit')?'steps(8,end)':'cubic-bezier(.18,.82,.2,1)';
+      target.style.animation=`${name} ${duration}ms ${easing} ${delay}ms backwards`;
+      // The synchronized frame follows the same effect, while placement never moves.
+    }
+  }
+}
+export function stopMangaWords(layer){resetMangaWordEffects(layer);}
+
 // Scene audio follows the committed page; camera-node music starts once and persists.
 export function pageEffects(layer,soundButton){
   let scenes=[], index=-1, inside=false, visible=false, muted=false, ending=false, endingCommands=[];
   const tracks=new Map(), effects=new Set(), retiring=new Set();
   const fired=new Set(), started=new Set();
-  let routePosition=-1,lastTextKey="";
+  let routePosition=-1,lastTextKey="",editor=false;
   function valid(src){
     try{const url=new URL(src,location.href);
       return (url.origin===location.origin && ['blob:','http:','https:'].includes(url.protocol)) ||
@@ -139,7 +201,7 @@ export function pageEffects(layer,soundButton){
   function render(trigger){
     music();const scene=scenes[index],show=visible&&!inside&&mangaWordEntries(scene).some(({scene:s})=>typeof s.text==='string'&&s.text.trim());
     const key=JSON.stringify([index,Boolean(show),mangaWordKey(scene)]);
-    if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&trigger&&scene.mangaTextEffect!=='none'&&scene.presentation?.effect!=='none'){const duration=Math.max(0,Math.min(10000,(Number(scene.presentation?.effectTiming?.duration)||.4)*1000));layer.animate([{opacity:0},{opacity:1}],{duration});}}
+    if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&!editor&&trigger==='page')playMangaWords(layer,scene);}
     if(visible&&trigger&&trigger!=='node')for(const cmd of scene?.audio||[]){
       if(['se','oneshot'].includes(cmd.channel)&&cmd.action!=='stop'&&cmd.mangaScope!=='node'&&cmd.src&&((cmd.mangaScope==='dive')===(trigger==='dive')))once(cmd);
     }
@@ -160,8 +222,11 @@ export function pageEffects(layer,soundButton){
     },
     audition(cmd){if(!cmd?.src)return;if(['se','oneshot'].includes(cmd.channel)){once(cmd);return;}const old=tracks.get(cmd.channel);if(old){stop(old);tracks.delete(cmd.channel);}const actual=(scenes[index]?.audio||[]).find(c=>c.channel===cmd.channel&&c.src===cmd.src)||cmd;started.add(actual);const item=play(actual,(Number(actual.fadeIn)||0)/1000);if(item){item.targetVolume=actual.volume??1;tracks.set(cmd.channel,item);}},
     currentScene(){return scenes[index];},
+    setEditorPreview(value){editor=!!value;},
+    replayWords(){if(visible&&!inside)playMangaWords(layer,scenes[index]);},
+    stopWords(){stopMangaWords(layer);},
     words(scene){if(index>=0&&scenes[index]){Object.assign(scenes[index],scene);render(null);}},
-    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();render(change?'page':null);},
+    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){lastTextKey="";delete layer.dataset.wordsKey;routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();render(change?'page':null);},
     position(p){
       if(!visible||!inside)return;
       const node=scenes[index]?.mangaTextNode,was=routePosition;routePosition=p;
