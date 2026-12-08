@@ -1,4 +1,4 @@
-// Scene audio follows the committed page. Camera movement only changes the dive state.
+// Scene audio follows the committed page; camera-node music starts once and persists.
 export function pageEffects(layer,soundButton){
   let scenes=[], index=-1, inside=false, visible=false, muted=false;
   const tracks=new Map(), effects=new Set(), retiring=new Set();
@@ -36,6 +36,7 @@ export function pageEffects(layer,soundButton){
         if(cmd.action==='stop')desired=null;
         if(['start','play'].includes(cmd.action)){
           if(cmd.mangaScope==='dive-continue'&&!started.has(cmd)){if(i===index&&inside)started.add(cmd);else continue;}
+          if(cmd.mangaScope==='node'&&!started.has(cmd))continue;
           desired=cmd;
         }
       }
@@ -61,7 +62,16 @@ export function pageEffects(layer,soundButton){
     load(value){started.clear();scenes=value||[];soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src));},
     words(scene){if(index>=0){Object.assign(scenes[index],scene);render(null);}},
     page(n){const change=n!==index||!visible;if(change){for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;render(change?'page':null);},
-    position(p){if(visible&&inside)for(const cmd of scenes[index]?.audio||[])if(['se','oneshot'].includes(cmd.channel)&&cmd.mangaScope==='node'&&p>=cmd.mangaNode&&!fired.has(cmd)){fired.add(cmd);once(cmd);}},
+    position(p){
+      if(!visible||!inside)return;
+      let updateMusic=false;
+      for(const cmd of scenes[index]?.audio||[]){
+        if(cmd.mangaScope!=='node'||!cmd.src||cmd.action==='stop'||!Number.isInteger(cmd.mangaNode)||p<cmd.mangaNode)continue;
+        if(['se','oneshot'].includes(cmd.channel)){if(!fired.has(cmd)){fired.add(cmd);once(cmd);}}
+        else if(['bgm','ambient'].includes(cmd.channel)&&!started.has(cmd)){started.add(cmd);updateMusic=true;}
+      }
+      if(updateMusic)music();
+    },
     dive(v){if(v===inside)return;inside=v;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);},
     hide(){visible=false;inside=false;started.clear();render(null);for(const i of [...effects,...retiring])stop(i);effects.clear();}
   };

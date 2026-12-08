@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>あ箱 漫画 Player</title>
 <link rel="stylesheet" href="../scene-player-core.css?v=20261109-card-frame-v8-delay-reveal1">
-<link rel="stylesheet" href="immersive.css?v=manga-media-3">
+<link rel="stylesheet" href="immersive.css?v=manga-webtoon-1">
 </head>
 <body class="sp-core">
 <header class="sp-header">
@@ -17,6 +17,7 @@
 <button id="soundToggle" type="button" aria-label="音の切り替え" aria-pressed="false" hidden>♪</button></header>
 <main>
   <div class="stage" id="stage" aria-label="漫画ページと教室の空間">
+    <div id="webtoonScroll" aria-label="連続縦読み" tabindex="0" hidden></div>
     <canvas id="pagePreview" aria-hidden="true" hidden></canvas>
     <div id="pageSurface">
       <canvas id="view" aria-label="漫画ページ" aria-describedby="transcript"></canvas>
@@ -41,6 +42,6 @@
 </main>
 <dialog id="zoom"><button type="button">全景に戻る</button><div><img alt=""></div></dialog>
 <p id="transcript" class="sr-only"></p>
-<script type="module" src="immersive.mjs?v=manga-media-3"></script>
+<script type="module" src="immersive.mjs?v=manga-webtoon-1"></script>
 </body>
 </html>

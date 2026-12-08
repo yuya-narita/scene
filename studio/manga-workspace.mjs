@@ -18,7 +18,7 @@ export function openPacker(doc,apply){
     if(!dialog.open)return;
     frame.contentWindow.configureStudioPacker({items,doc,apply:async(...args)=>{await apply(...args);dialog.close();}});
   };
-  frame.src='../packer/?studio=1';
+  frame.src='../packer/?studio=1&v=manga-webtoon-1';
 }
 
 // Page and Scene are an atomic pair. Reordering must preserve audio, text,
@@ -47,7 +47,7 @@ export function applyMangaPages(doc,index,items,cover,direction,api){
   const pages=rows.map(r=>r.page),used=immersiveAssetIds({pages});
   for(const p of pages)if(p.pageImage)used.add(p.pageImage);
   for(const id of Object.keys(resources))if(!used.has(id))delete resources[id];
-  m.project.pages=pages;doc.scenes=rows.map(r=>r.scene);m.project.readingDirection=['ltr','vertical'].includes(direction)?direction:'rtl';m.resources=resources;
+  m.project.pages=pages;doc.scenes=rows.map(r=>r.scene);m.project.readingDirection=['ltr','vertical','webtoon'].includes(direction)?direction:'rtl';m.resources=resources;
   if(cover){const row=rows[items.indexOf(cover)];if(row)api.cover(resources[row.page.pageImage]||row.scene.presentation?.background?.src);}
   return Math.max(0,pages.findIndex(p=>p.id===active));
 }
@@ -94,10 +94,12 @@ export function openMangaEditor(doc,initial,api){
     const scene=current(),page=m.project.pages[index],audio=scene.audio||[];
     const bgm=audio.find(a=>a.channel==='bgm'),se=audio.find(a=>['se','oneshot'].includes(a.channel));
     get('page').value=String(index);
-    get('bgm').value=bgm?.action==='stop'?'stop':bgm?.src?(bgm.mangaScope||'page'):'inherit';
-    const select=get('se');while(select.options.length>3)select.remove(3);
-    for(const [i,node] of (page.route||[]).entries())select.add(new Option(node.label,'node:'+i));
-    select.value=se?.src?(se.mangaScope==='node'?'node:'+se.mangaNode:se.mangaScope||'page'):'off';
+    for(const [channel,base,cmd,empty] of [['bgm',5,bgm,'inherit'],['se',3,se,'off']]){
+      const select=get(channel);while(select.options.length>base)select.remove(base);
+      for(const [i,node] of (page.route||[]).entries())select.add(new Option(node.label,'node:'+i));
+      select.value=cmd?.action==='stop'&&channel==='bgm'?'stop':cmd?.src?(cmd.mangaScope==='node'?'node:'+cmd.mangaNode:cmd.mangaScope||'page'):empty;
+      if(select.selectedIndex<0)select.value=empty;
+    }
     get('scope').value=scene.mangaTextDive?'dive':'page';get('words').value=scene.text||'';
     get('effect').value=scene.mangaTextEffect||'fade';
     get('bgm-file').value=get('se-file').value='';
@@ -107,7 +109,7 @@ export function openMangaEditor(doc,initial,api){
   }
   function rebuild(){
     get('page').replaceChildren(...m.project.pages.map((p,i)=>new Option((i+1)+'　'+p.title,i)));
-    refresh();frame.src='../manga-reader/immersive.html?v=manga-studio-3';
+    refresh();frame.src='../manga-reader/immersive.html?v=manga-webtoon-1';
   }
   function changed(){api.changed(index);send('ahako-manga-effects',{scenes:doc.scenes});}
   function audio(channel,file){
@@ -121,7 +123,7 @@ export function openMangaEditor(doc,initial,api){
       if(!cmd){cmd={channel:channel==='se'?'oneshot':channel,volume:1};scene.audio.push(cmd);}
       cmd.action=scope==='stop'?'stop':channel==='se'?'play':'start';
       cmd.mangaScope=scope.startsWith('node:')?'node':scope;
-      if(cmd.mangaScope==='node')cmd.mangaNode=Number(scope.slice(5));
+      if(cmd.mangaScope==='node')cmd.mangaNode=Number(scope.slice(5));else delete cmd.mangaNode;
       if(file){cmd.src=api.asset(file);cmd._editorFileName=file.name;}
       if(!cmd.src&&scope!=='stop'){status.textContent='音声ファイルを選んでください。';return;}
     }
@@ -165,6 +167,7 @@ export function openMangaEditor(doc,initial,api){
       case 'ahako-manga-position':if(Number.isInteger(d.index)&&d.index>=0&&d.index<m.project.pages.length){index=d.index;refresh();api.select(index);}break;
       case 'ahako-manga-error':status.textContent=d.message;break;
       case 'ahako-manga-front':dialog.close();break;
+      case 'ahako-manga-finished':status.textContent='読了';break;
       case 'ahako-manga-edge-settle':send('ahako-manga-edge-done');if(d.commit)status.textContent=d.edge==='ending'?'読了':'表紙';break;
     }
   }

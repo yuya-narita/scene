@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-media-3', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-webtoon-1', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -137,7 +137,7 @@
     if (manga.version !== 1) throw new Error('この漫画の形式には対応していません。');
     const endingSound=allowEndingAudio&&doc?.commerce?.ownCopyGate?.access!=='preview_lock' ? (endingSession?.source===doc.ending ? endingSession : prepareEndingAudio(doc)) : null;
     if(!endingSound)stopEndingAudio();
-    const vertical=manga.project.readingDirection==='vertical';
+    const vertical=['vertical','webtoon'].includes(manga.project.readingDirection);
     const forward = vertical||manga.project.readingDirection==='ltr'?-1:1;
     const resources = resourcesFor(manga.resources, source, owned);
     const {onTap, positionSlide, settleSlide} = await import(new URL('shared/manga-input.mjs?v=manga-media-3', root));
