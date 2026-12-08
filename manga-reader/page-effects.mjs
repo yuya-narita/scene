@@ -114,7 +114,7 @@ export function pageEffects(layer,soundButton){
   }
   function render(trigger){
     music();const scene=scenes[index],show=visible&&scene?.text&&(!scene.mangaTextDive||inside)&&(!Number.isInteger(scene.mangaTextNode)||(inside&&routePosition>=scene.mangaTextNode));
-    const key=JSON.stringify([index,Boolean(show),scene?.text,scene?.presentation?.text,scene?.presentation?.frame,scene?.type]);
+    const key=JSON.stringify([index,Boolean(show),scene?.text,scene?.presentation?.text,scene?.presentation?.frame,scene?.type,scene?.mangaTextPlacement]);
     if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&trigger&&scene.mangaTextEffect!=='none'&&scene.presentation?.effect!=='none'){const duration=Math.max(0,Math.min(10000,(Number(scene.presentation?.effectTiming?.duration)||.4)*1000));layer.animate([{opacity:0},{opacity:1}],{duration});}}
     if(visible&&trigger&&trigger!=='node')for(const cmd of scene?.audio||[]){
       if(['se','oneshot'].includes(cmd.channel)&&cmd.action!=='stop'&&cmd.mangaScope!=='node'&&cmd.src&&((cmd.mangaScope==='dive')===(trigger==='dive')))once(cmd);
@@ -135,7 +135,8 @@ export function pageEffects(layer,soundButton){
       soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src));render(null);
     },
     audition(cmd){if(!cmd?.src)return;if(['se','oneshot'].includes(cmd.channel)){once(cmd);return;}const old=tracks.get(cmd.channel);if(old){stop(old);tracks.delete(cmd.channel);}const actual=(scenes[index]?.audio||[]).find(c=>c.channel===cmd.channel&&c.src===cmd.src)||cmd;started.add(actual);const item=play(actual,(Number(actual.fadeIn)||0)/1000);if(item){item.targetVolume=actual.volume??1;tracks.set(cmd.channel,item);}},
-    words(scene){if(index>=0){Object.assign(scenes[index],scene);render(null);}},
+    currentScene(){return scenes[index];},
+    words(scene){if(index>=0&&scenes[index]){Object.assign(scenes[index],scene);render(null);}},
     page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();render(change?'page':null);},
     position(p){
       if(!visible||!inside)return;

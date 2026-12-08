@@ -1,3 +1,4 @@
+import {geometry} from './text-placement.mjs?v=1';
 import {assets} from './immersive-data.mjs';
 import {immersiveAssetIds} from './immersive-project.mjs?v=reading-7';
 import {cameraAt} from './immersive-camera.mjs';
@@ -270,6 +271,7 @@ export class ImmersiveRender {
   draw(progress,reduced=false,override=null){
     const {page}=this;
     const {route,narration}=page;
+    this.textProjection=null;
     if(!this.pageRect)return;
     const ctx=this.ctx,full={x:0,y:0,w:this.w,h:this.h};
     if(page.pageImage){
@@ -299,7 +301,9 @@ export class ImmersiveRender {
       ctx.fillStyle='rgba(14,16,17,'+(.25*blending)+')';
       ctx.fillRect(0,0,this.w,this.h);
     }
-    this.world(ctx,rect,cameraAt(route,p),page.whiteSpace?blending:0,p);
+    const currentCamera=cameraAt(route,p);
+    this.textProjection=geometry(rect,currentCamera);
+    this.world(ctx,rect,currentCamera,page.whiteSpace?blending:0,p);
     if(blending<1){
       const frame=page.panels.find(item=>item.id===(p<outro?page.entrance:page.exit));
       ctx.globalAlpha=1-ease(clamp(blending*2.8,0,1));

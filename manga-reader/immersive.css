@@ -113,3 +113,7 @@ main {
 .stage.reader-zoomed,.stage.webtoon-reading.reader-zoomed:not(.spatial),.stage.reader-zoomed #webtoonScroll{touch-action:none;}
 #pageSurface,#webtoonScroll{transform-origin:0 0;}
 .stage.reader-zoomed #webtoonScroll{overflow:hidden;}
+
+/* Editing handles are enabled only by the embedded Studio preview. */
+.manga-placement-edit #pageWords,.manga-placement-edit .webtoon-words{pointer-events:auto;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;outline:2px solid #e3d75a;outline-offset:3px;z-index:5;}
+.manga-placement-edit #pageWords:active,.manga-placement-edit .webtoon-words:active{cursor:grabbing;}
