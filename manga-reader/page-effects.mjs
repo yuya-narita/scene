@@ -118,28 +118,54 @@ function renderMangaWord(layer,scene,show){
   for(const prop of ['background','border','borderRadius','padding']){if(layer.style[prop])motion.style[prop]=layer.style[prop];layer.style.removeProperty(prop.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()));}
   layer.classList.add('manga-word-v4');motion.append(ink);if(bubble)mountMangaFrame(motion,scene,frame,f);shell.append(motion);layer.replaceChildren(shell);
 }
+// Images use the same placement and animation wrappers as text, but retain
+// their intrinsic aspect ratio and have no text/frame styling.
+function imageSource(value){
+  if(typeof value!=='string'||!value)return '';
+  try{const url=new URL(value,location.href);
+    return ((url.origin===location.origin&&['blob:','http:','https:'].includes(url.protocol))||
+      (url.origin==='https://scene-studio-api.a-hako.workers.dev'&&/^\/asset\/[a-z0-9_-]+\.(?:png|webp|jpe?g)$/i.test(url.pathname)))?url.href:'';
+  }catch{return '';}
+}
+function renderMangaImage(layer,scene){
+  const a=scene.mangaImage,t=scene.presentation?.text||{};
+  const width=shapeNumber(a.width,100,4,720),ratio=shapeNumber(a.ratio,1,.001,1000);
+  layer.classList.add('manga-word-v4','manga-image-layer');
+  Object.assign(layer.style,{width:width+'px',height:width/ratio+'px',maxWidth:'none',maxHeight:'none',opacity:String(shapeNumber(t.opacity,1,0,1)),textShadow:'none'});
+  layer.style.setProperty('--manga-word-angle',shapeNumber(t.angle,0,-180,180)+'deg');
+  const shape=t.mangaShape||{};
+  layer.style.setProperty('--manga-word-shape',`scale(${shapeNumber(shape.scaleX,100,25,250)/100},${shapeNumber(shape.scaleY,100,25,250)/100})`);
+  const shell=document.createElement('div'),motion=document.createElement('div'),ink=document.createElement('div'),img=document.createElement('img');
+  shell.className='manga-word-shell';motion.className='manga-word-motion';ink.className='manga-word-ink';
+  img.alt='';img.draggable=false;img.decoding='async';const src=imageSource(a.src);if(src)img.src=src;
+  if(['horizontal','vertical','both'].includes(t.flip))img.style.scale=t.flip==='horizontal'?'-1 1':t.flip==='vertical'?'1 -1':'-1 -1';
+  img.addEventListener('error',()=>{img.style.visibility='hidden';});
+  ink.append(img);motion.append(ink);shell.append(motion);layer.replaceChildren(shell);
+}
+function hasMangaContent(s){return !!s?.mangaImage?.src||typeof s?.text==='string'&&Boolean(s.text.trim());}
 // The original Scene text is layer 0; additional layers have stable IDs.
 export function mangaWordEntries(scene){
   if(!scene)return [];
   const extra=Array.isArray(scene.mangaTextLayers)?scene.mangaTextLayers:[];
   const seen=new Set(['primary']);
-  return [{id:'primary',scene},...extra.slice(0,49).filter(item=>{
+  const images=Array.isArray(scene.mangaImageLayers)?scene.mangaImageLayers:[];
+  return [{id:'primary',scene},...[...extra.slice(0,49),...images.slice(0,30).filter(item=>item?.mangaImage?.src)].filter(item=>{
     if(!item||typeof item.id!=='string'||!item.id||seen.has(item.id))return false;
     seen.add(item.id);return true;
   }).map(item=>({id:item.id,scene:item}))];
 }
-export function mangaWordKey(scene){return JSON.stringify(mangaWordEntries(scene).map(({id,scene:s})=>[id,s.text,s.type,s.presentation?.text,s.presentation?.frame,s.presentation?.effect,s.presentation?.effectTiming,s.presentation?.typing,s.presentation?.disappear,s.mangaTextPlacement]));}
+export function mangaWordKey(scene){return JSON.stringify(mangaWordEntries(scene).map(({id,scene:s})=>[id,s.text,s.type,s.presentation?.text,s.presentation?.frame,s.presentation?.effect,s.presentation?.effectTiming,s.presentation?.typing,s.presentation?.disappear,s.mangaTextPlacement,s.mangaImage]));}
 export function renderMangaWords(layer,scene,show){
   const key=show?mangaWordKey(scene):'';
   if(layer.dataset.wordsKey===key)return;
   layer.dataset.wordsKey=key;
   layer.removeAttribute('style');
   layer.replaceChildren();
-  const entries=show?mangaWordEntries(scene).filter(({scene:s})=>typeof s.text==='string'&&s.text.trim()):[];
+  const entries=show?mangaWordEntries(scene).filter(({scene:s})=>hasMangaContent(s)):[];
   layer.hidden=!entries.length;
   for(const {id,scene:s} of entries){
     const word=document.createElement('div');word.className='manga-word';word.dataset.wordId=id;
-    renderMangaWord(word,s,true);layer.append(word);fitMangaWordFrame(word);
+    if(s.mangaImage)renderMangaImage(word,s);else renderMangaWord(word,s,true);layer.append(word);fitMangaWordFrame(word);
   }
 }
 const mangaEntranceNames={"auto": "spAutoFadeRise13", "fade": "spOriginalFade", "pop": "spOriginalPop", "blur": "spOriginalBlur", "whisper": "spOriginalWhisperEnter", "loud": "spOriginalLoud", "pulse": "spOriginalPulse", "shake": "spOriginalShake", "tilt": "spOriginalTiltEnter", "slow": "spOriginalSlow", "slam": "spFxSlamV2", "burst": "spFxBurstV2", "glitchHit": "spFxGlitchHitV2", "glitchHitRight": "spFxGlitchHitRightV2", "rush": "spFxRushV2", "impact": "spFxImpactAhako", "scream": "spFxScreamAhako", "stretch": "spFxStretchAhako", "murmur": "spFxMurmurAhako", "flash": "spFxFlashAhako", "break": "spFxBreakAhako", "bounce": "spFxBounceAhako", "fadeRise": "spAutoFadeRise13", "softRise": "spAutoSoftRise13", "settle": "spAutoSettle13", "whisperIn": "spAutoWhisper13", "emphasis": "spAutoEmphasis13"};
@@ -186,7 +212,7 @@ export function playMangaWords(layer,scene,onlyWord=null){
     const duration=effectNumber(timing.duration,.8,.08,6)*1000,delay=effectNumber(timing.delay,0,0,30)*1000;
     const pageFixed=s.mangaTextPlacement?.mode==='page';
     const frameSync=p.frame?.motion==='sync',target=frameSync?motion:ink;
-    const effect=p.effect||'none',typing=p.typing?.enabled||effect==='typewriter';
+    const effect=p.effect||'none',typing=!s.mangaImage&&(p.typing?.enabled||effect==='typewriter');
     const wait=delay>0?`mangaWait 1ms step-end ${delay}ms backwards`:'';
     const own=onlyWord&&p.disappear?.scope==='visible'?null:p.disappear,exit=Number(own?.after)>0&&(!globalExit||Number(own.after)<=Number(globalExit.after))?own:globalExit;
     const animations=wait?[wait]:[];
@@ -314,7 +340,7 @@ export function pageEffects(layer,soundButton){
     }
   }
   function render(trigger){
-    music();const scene=scenes[index],show=visible&&!inside&&mangaWordEntries(scene).some(({scene:s})=>typeof s.text==='string'&&s.text.trim());
+    music();const scene=scenes[index],show=visible&&!inside&&mangaWordEntries(scene).some(({scene:s})=>hasMangaContent(s));
     const key=JSON.stringify([index,Boolean(show),mangaWordKey(scene)]);
     if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&!editor&&trigger==='page')playMangaWords(layer,scene);}
     if(visible&&trigger&&trigger!=='node')for(const cmd of scene?.audio||[]){

@@ -1,6 +1,6 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-word-shape-1';
-import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-word-shape-1';
-import {positionText,relativePoint} from './text-placement.mjs?v=5-word-shape';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-image-layers-1';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-image-layers-1';
+import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
 import {ImmersiveRender} from './immersive-render.mjs?v=manga-overview-layers-4';
@@ -77,6 +77,7 @@ stage.addEventListener('pointermove',e=>{
 function applyWordPosition(scene,id,placement){
   if(!scene)return null;
   if(id==='primary')return {mangaTextPlacement:placement};
+  if(Array.isArray(scene.mangaImageLayers)&&scene.mangaImageLayers.some(item=>item?.id===id))return {mangaImageLayers:scene.mangaImageLayers.map(item=>item?.id===id?{...item,mangaTextPlacement:placement}:item)};
   if(!Array.isArray(scene.mangaTextLayers)||!scene.mangaTextLayers.some(item=>item?.id===id))return null;
   return {mangaTextLayers:scene.mangaTextLayers.map(item=>item?.id===id?{...item,mangaTextPlacement:placement}:item)};
 }

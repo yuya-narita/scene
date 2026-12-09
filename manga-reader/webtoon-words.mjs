@@ -1,4 +1,4 @@
-import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord} from './page-effects.mjs?v=manga-word-shape-1';
+import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord} from './page-effects.mjs?v=manga-image-layers-1';
 
 // All measurements use the stable placement wrapper, never the animated ink.
 // The stage clips the zoomed scroller; intersect both and the page itself.

@@ -331,3 +331,8 @@ main {
 
 /* Webtoon entrance is armed until the placed layer reaches the viewport. */
 .manga-word.manga-webtoon-waiting{visibility:hidden!important;}
+
+/* Phase 6-A: stable image dimensions, including while the asset decodes. */
+.manga-word.manga-image-layer{max-width:none;max-height:none;line-height:0;padding:0;overflow:visible;}
+.manga-image-layer .manga-word-shell,.manga-image-layer .manga-word-motion,.manga-image-layer .manga-word-ink{width:100%;height:100%;max-width:none;max-height:none;}
+.manga-image-layer img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;-webkit-user-drag:none;}

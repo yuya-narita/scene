@@ -65,7 +65,7 @@ export function positionText(layer,placement,{screen,page,world,inside=false}={}
     layer.style.setProperty('--manga-entry-distance-y',Math.max(48,Math.min(240,h*.18))+'px');
     layer.style.setProperty('--manga-exit-distance-x',Math.max(60,Math.min(240,metrics.width*.3))+'px');
     layer.style.setProperty('--manga-exit-distance-y',Math.max(60,Math.min(240,h*.2))+'px');
-    layer.style.maxWidth=metrics.width*.88+'px';
+    layer.style.maxWidth=layer.classList.contains('manga-image-layer')?'none':metrics.width*.88+'px';
     if(layer.style.writingMode==='vertical-rl')layer.style.maxHeight=metrics.height*.70+'px';
     // Translation is not scaled or rotated: the anchor remains exactly at pt.
     layer.style.rotate='none';
