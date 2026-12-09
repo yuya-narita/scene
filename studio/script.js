@@ -9722,34 +9722,45 @@ async function makeStoreZip(entries,onProgress=null){
     if(redoBtn)redoBtn.disabled=!redoHistory.length;
     if(liveUndo)liveUndo.disabled=!undoHistory.length;
     if(liveRedo)liveRedo.disabled=!redoHistory.length;
+    const clear=$('#menuClearHistoryButton');if(clear){clear.disabled=!(undoHistory.length||redoHistory.length);const count=clear.querySelector('small');if(count)count.textContent=`${undoHistory.length+redoHistory.length}`;}
   }
 
-  function pushBounded(stack,snapshot){
+  // Snapshots are private, detached copies. Share unchanged JSON subtrees
+  // only between snapshots; applyHistorySnapshot still clones on restore.
+  function shareHistoryTree(value,previous,seen=new WeakSet()){
+    if(Object.is(value,previous))return previous;
+    if(!value||typeof value!=='object'||!previous||typeof previous!=='object')return value;
+    const array=Array.isArray(value);
+    if(array!==Array.isArray(previous)||(!array&&(Object.getPrototypeOf(value)!==Object.prototype||Object.getPrototypeOf(previous)!==Object.prototype)))return value;
+    if(seen.has(value))return value;
+    seen.add(value);
+    const keys=Object.keys(value),oldKeys=Object.keys(previous);
+    let same=keys.length===oldKeys.length&&(!array||value.length===previous.length);
+    for(let i=0;i<keys.length;i++){
+      const key=keys[i];
+      if(Object.hasOwn(previous,key))value[key]=shareHistoryTree(value[key],previous[key],seen);
+      if(key!==oldKeys[i]||!Object.is(value[key],previous[key]))same=false;
+    }
+    return same?previous:value;
+  }
+  function compactHistorySnapshot(snapshot,previous){
+    if(snapshot&&previous){
+      snapshot.workingDocument=shareHistoryTree(snapshot.workingDocument,previous.workingDocument);
+      snapshot.easy=shareHistoryTree(snapshot.easy,previous.easy);
+    }
+    return snapshot;
+  }
+  function pushBounded(stack,snapshot,baseline=stack.at(-1)){
     if(!snapshot)return;
+    compactHistorySnapshot(snapshot,baseline);
     stack.push(snapshot);
     if(stack.length>HISTORY_LIMIT)stack.splice(0,stack.length-HISTORY_LIMIT);
   }
-
-  function historySnapshotStateKey(snapshot){
-    if(!snapshot)return '';
-    try{
-      return JSON.stringify({
-        workingDocument:snapshot.workingDocument||null,
-        selectedSceneIndex:Number(snapshot.selectedSceneIndex)||0,
-        easySourceDirty:Boolean(snapshot.easySourceDirty),
-        easy:snapshot.easy||null
-      });
-    }catch(_){ return ''; }
-  }
-
   function pushUndoSnapshot(snapshot,{clearRedo=true}={}){
-    // V38 safety net: different event paths can observe the same BEFORE state
-    // (e.g. input + change, or static + Live controls). One user operation must
-    // never require two Ctrl/Cmd+Z presses just because identical snapshots were
-    // pushed twice.
-    const prev=undoHistory.length ? undoHistory[undoHistory.length-1] : null;
-    const sameState=prev && historySnapshotStateKey(prev)===historySnapshotStateKey(snapshot);
-    if(!sameState)pushBounded(undoHistory,snapshot);
+    const prev=undoHistory.at(-1);
+    compactHistorySnapshot(snapshot,prev);
+    const sameState=prev&&snapshot.workingDocument===prev.workingDocument&&snapshot.easy===prev.easy&&snapshot.selectedSceneIndex===prev.selectedSceneIndex&&snapshot.easySourceDirty===prev.easySourceDirty;
+    if(!sameState)pushBounded(undoHistory,snapshot,null);
     if(clearRedo)redoHistory=[];
     syncHistoryUi();
   }
@@ -9898,7 +9909,8 @@ async function makeStoreZip(entries,onProgress=null){
 
   function restoreUndo(){
     const target=undoHistory.pop();
-    pushBounded(redoHistory,makeHistorySnapshot(target.label));
+    if(!target)return;
+    pushBounded(redoHistory,makeHistorySnapshot(target.label),target);
     applyHistorySnapshot(target);
     finishHistoryRestore('元に戻しました');
   }
@@ -9906,7 +9918,7 @@ async function makeStoreZip(entries,onProgress=null){
   function restoreRedo(){
     if(!redoHistory.length)return;
     const target=redoHistory.pop();
-    pushBounded(undoHistory,makeHistorySnapshot(target.label));
+    pushBounded(undoHistory,makeHistorySnapshot(target.label),target);
     applyHistorySnapshot(target);
     finishHistoryRestore('やり直しました');
   }
@@ -11225,7 +11237,7 @@ async function makeStoreZip(entries,onProgress=null){
   }
   easyMenuButton?.addEventListener('click',(e)=>{
     e.stopPropagation();
-    updateEasyFileActions();
+    updateEasyFileActions();syncHistoryUi();
     const willOpen=easyMenuPanel?.hidden;
     if(easyMenuPanel)easyMenuPanel.hidden=!willOpen;
     if(easyMenuBackdrop)easyMenuBackdrop.hidden=!willOpen;
@@ -11234,7 +11246,7 @@ async function makeStoreZip(entries,onProgress=null){
   });
   liveMenuButton?.addEventListener('click',(e)=>{
     e.preventDefault();e.stopPropagation();
-    updateEasyFileActions();
+    updateEasyFileActions();syncHistoryUi();
     const willOpen=easyMenuPanel?.hidden;
     if(easyMenuPanel)easyMenuPanel.hidden=!willOpen;
     if(easyMenuBackdrop)easyMenuBackdrop.hidden=!willOpen;
@@ -11242,6 +11254,13 @@ async function makeStoreZip(entries,onProgress=null){
     document.body.classList.toggle('live-menu-origin',Boolean(willOpen));
     liveMenuButton.setAttribute('aria-expanded',willOpen?'true':'false');
     easyMenuButton?.setAttribute('aria-expanded','false');
+  });
+  $('#menuClearHistoryButton')?.addEventListener('click',async()=>{
+    if(!undoHistory.length&&!redoHistory.length)return;
+    const doc=workingDocument;closeEasyMenu();
+    if(!await appConfirm(u('UNDO・REDO履歴をすべて消去しますか？ 現在の作品は変更しません。消去した履歴は復元できません。','Clear all Undo and Redo history? The current work will not change. Cleared history cannot be restored.'),{danger:true,confirmLabel:u('履歴を消去','Clear history')}))return;
+    if(doc!==workingDocument)return;
+    clearUndo();
   });
   easyMenuPanel?.addEventListener('click',(e)=>e.stopPropagation());
   easyMenuBackdrop?.addEventListener('click',closeEasyMenu);
