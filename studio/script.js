@@ -5125,6 +5125,7 @@ async function makeStoreZip(entries,onProgress=null){
 
       for(const item of scene?.mangaImageLayers||[]){const a=item?.mangaImage;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});const se=item?.mangaSE;if(se?.src)callback({kind:'se',sceneIndex,holder:se,key:'src',src:se.src,fileName:se._editorFileName||''});}
       for(const item of scene?.mangaParticles||[]){const a=item?.image;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});}
+      for(const item of scene?.presentation?.additionalImages||[]){if(item?.src)callback({kind:'sceneImage',sceneIndex,holder:item,key:'src',src:item.src,fileName:item._editorFileName||''});}
       const sceneImage=scene?.presentation?.image;
       if(sceneImage?.src)callback({kind:'sceneImage',sceneIndex,holder:sceneImage,key:'src',src:sceneImage.src,fileName:sceneImage._editorFileName||''});
       if(sceneImage?.cover?.src)callback({kind:'sceneImageCover',sceneIndex,holder:sceneImage.cover,key:'src',src:sceneImage.cover.src,fileName:sceneImage.cover._editorFileName||''});
@@ -14935,6 +14936,28 @@ function startInlineTextEdit(field='text',targetEl=null){
     };
     host.appendChild(manage);
   }
+  const additionalImageSelection=new WeakMap();
+  function additionalImagesCard(scene,rerender){
+    const card=document.createElement('details');card.className='desktop-live-card';
+    const summary=document.createElement('summary');summary.textContent='追加画像レイヤー（任意）';card.append(summary);
+    const p=scene.presentation||{},layers=Array.isArray(p.additionalImages)?p.additionalImages:[];
+    const selected=layers.find(a=>a.id===additionalImageSelection.get(scene))||layers[0];
+    card.open=Boolean(selected);const note=document.createElement('small');note.textContent='読書画面を基準に配置します。本文の折り返しには影響しません。現在のSceneだけ表示します。';card.append(note);
+    const change=fn=>{captureUndo('追加画像の設定を元に戻せます');scene.presentation ||= {};fn(scene.presentation);scheduleDraftSave(40);refreshLivePlayer({preserveSheet:true});rerender();};
+    const action=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;card.append(b);return b;};
+    const list=document.createElement('select');list.setAttribute('aria-label','追加画像レイヤー');for(const [i,a] of layers.entries())list.add(new Option(`${i+1} ${a._editorFileName||'画像'}`,a.id));if(selected)list.value=selected.id;else list.add(new Option('画像なし',''));list.onchange=()=>{additionalImageSelection.set(scene,list.value);rerender();};card.append(list);
+    const uid=()=>globalThis.crypto?.randomUUID?.()||'overlay-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+    const pick=replace=>{const doc=workingDocument,input=document.createElement('input');input.type='file';input.accept='image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;let src='';try{if(file.size>20*1024*1024||! /\.(png|webp|jpe?g)$/i.test(file.name))throw Error('PNG・WebP・JPEG（20MB以下）を選択してください。');const snap=await snapshotPickedFile(file);src=URL.createObjectURL(snap.blob);const img=new Image();await new Promise((ok,fail)=>{img.onload=ok;img.onerror=()=>fail(Error('画像を読み込めません。'));img.src=src;});if(img.naturalWidth*img.naturalHeight>20000000)throw Error('画像は2000万画素以下にしてください。');if(doc!==workingDocument||!doc.scenes.includes(scene)||doc.scenes[selectedSceneIndex]!==scene||(replace&&!scene.presentation?.additionalImages?.includes(replace))){URL.revokeObjectURL(src);return;}if(!replace&&(scene.presentation?.additionalImages||[]).length>=30)throw Error('追加画像は30枚までです。');registerAsset(src,snap.blob,snap.name);change(q=>{if(replace){Object.assign(replace,{src,_editorFileName:snap.name});}else{const item={id:uid(),src,_editorFileName:snap.name,x:50,y:50,width:30,angle:0,opacity:100,scaleX:100,scaleY:100};q.additionalImages=[...(q.additionalImages||[]),item];additionalImageSelection.set(scene,item.id);}});src='';}catch(e){if(src)URL.revokeObjectURL(src);appAlert(String(e?.message||e));}};input.click();};
+    action('＋ 追加画像を選択',()=>pick(null)).disabled=layers.length>=30;
+    if(!selected)return card;
+    const preview=document.createElement('img');preview.src=selected.src;preview.alt='選択画像';Object.assign(preview.style,{maxWidth:'100%',maxHeight:'100px',objectFit:'contain'});card.append(preview);action('画像を変更',()=>pick(selected));
+    for(const [key,label,d,min,max,step] of [['x','横位置（%）',50,0,100,.1],['y','縦位置（%）',50,0,100,.1],['width','幅（画面比%）',30,1,200,1],['angle','回転（°）',0,-180,180,1],['scaleX','横伸縮（%）',100,25,250,1],['scaleY','縦伸縮（%）',100,25,250,1],['opacity','不透明度（%）',100,0,100,1]]){const wrap=document.createElement('label');wrap.className='desktop-text-detail-field live-edit-field';wrap.append(label);const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=selected[key]??d;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(()=>selected[key]=Math.max(min,Math.min(max,Number(input.value))));};wrap.append(input);card.append(wrap);}
+    for(const [key,label] of [['flipX','左右反転'],['flipY','上下反転']]){const wrap=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=Boolean(selected[key]);input.onchange=()=>change(()=>selected[key]=input.checked);wrap.append(input,label);card.append(wrap);}
+    const move=d=>change(()=>{const i=layers.indexOf(selected),j=i+d;if(j>=0&&j<layers.length)[layers[i],layers[j]]=[layers[j],layers[i]];});
+    action('背面へ（追加画像内）',()=>move(-1)).disabled=layers[0]===selected;action('前面へ（追加画像内）',()=>move(1)).disabled=layers.at(-1)===selected;
+    action('複製',()=>change(q=>{const a={...selected,id:uid(),x:Math.min(100,(selected.x??50)+4)};q.additionalImages=[...layers,a];additionalImageSelection.set(scene,a.id);})).disabled=layers.length>=30;
+    action('削除',()=>change(q=>{q.additionalImages=layers.filter(a=>a!==selected);if(!q.additionalImages.length)delete q.additionalImages;additionalImageSelection.delete(scene);}));return card;
+  }
   function desktopCard(title,cls=''){
     const card=document.createElement('section');card.className=`desktop-live-card ${cls}`.trim();
     const h=document.createElement('h3');h.textContent=title;card.appendChild(h);return card;
@@ -19171,6 +19194,7 @@ function openDesktopTextDetail(){
     panes.effect.appendChild(rpgDisclosure);
     if(!inlineExistingDetail('background',panes.background))panes.background.appendChild(bgCard);
     panes.image.appendChild(sceneImageCard);
+    if(!mangaActive())panes.image.appendChild(additionalImagesCard(scene,()=>renderDesktopLivePanel()));
     if(!inlineExistingDetail('audio',panes.audio))panes.audio.appendChild(audioCard);
     const timingPanel=buildDesktopTimingPanel();
     if(timingPanel)panes.timing.appendChild(timingPanel);
@@ -20154,6 +20178,7 @@ function openDesktopTextDetail(){
           if(current.bundleLayout==='ring'&&sceneImagePages(current).length>1)[opts,rounded,shadow].forEach(field=>field.style.display='none');
           liveEditSheetBody.append(opts,rounded,shadow,tapAction,pageCount);if(sceneImagePages(current).length>1)liveEditSheetBody.append(pageDirection);if((current.tapAction||((current.fullscreen===false)?'none':'fullscreen'))==='viewRec')liveEditSheetBody.append(makeViewRecAuthoringField(current,data=>{captureUndo('VIEW RECの記録を元に戻せます');saveSceneImageViewPoints(p.image,data);scheduleDraftSave(40);refreshLivePlayer();renderMobileSceneImagePanel();}));liveEditSheetBody.append(alt,caption);
         }
+        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel));
       };
       installVisualHeaderTabs('background');
       const actions=document.createElement('div');actions.className='live-edit-choice-row';

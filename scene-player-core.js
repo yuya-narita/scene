@@ -2396,6 +2396,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _resetPresentationRuntime() {
+      this._spAdditionalImages?.remove();this._spAdditionalImages=null;
       this._clearPresentationTimers();
       this._stopTyping(false);
     }
@@ -4096,6 +4097,22 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
 
+    _renderAdditionalImages(scene) {
+      const items=scene?.presentation?.additionalImages;
+      if(!Array.isArray(items)||!items.length||!this.els?.stage)return;
+      const layer=document.createElement('div');layer.className='sp-additional-images';
+      layer.setAttribute('aria-hidden','true');
+      Object.assign(layer.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none',zIndex:'80'});
+      const num=(v,d,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
+      for(const item of items.slice(0,30)){
+        if(typeof item?.src!=='string'||!item.src)continue;
+        const img=document.createElement('img');img.alt='';img.draggable=false;img.decoding='async';
+        Object.assign(img.style,{position:'absolute',left:num(item.x,50,0,100)+'%',top:num(item.y,50,0,100)+'%',width:num(item.width,30,1,200)+'%',height:'auto',maxWidth:'none',maxHeight:'none',opacity:String(num(item.opacity,100,0,100)/100),transform:`translate(-50%,-50%) rotate(${num(item.angle,0,-180,180)}deg) scale(${num(item.scaleX,100,25,250)/100*(item.flipX?-1:1)},${num(item.scaleY,100,25,250)/100*(item.flipY?-1:1)})`,pointerEvents:'none'});
+        img.onerror=()=>{img.hidden=true;};img.src=item.src;layer.append(img);
+      }
+      if(layer.childElementCount){this.els.stage.append(layer);this._spAdditionalImages=layer;}
+    }
+
     _render() {
       if (!this.document) return;
       this._simultaneousLayoutPending=false;this._simultaneousEpoch=(this._simultaneousEpoch||0)+1;
@@ -4104,6 +4121,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
       const scenes = this.document.scenes;
       const active = scenes[this._simultaneousBounds(this.index).start];
+      this._renderAdditionalImages(scenes[this.index]);
       const display = this._hasCredits(active?.presentation) ? 'solo' : active?.presentation?.display || 'stack';
       const visible = this._visibleScenes(display);
       const isForwardStack = this._audioRenderMode === 'advance' && (display === 'stack' || display === 'overlay');
