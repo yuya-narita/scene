@@ -7226,6 +7226,28 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         strong:'0 2px 4px rgba(0,0,0,.86), 0 0 12px rgba(0,0,0,.48)'
       };
       if (style.shadow && shadows[style.shadow]) node.style.textShadow=shadows[style.shadow];
+      // Optional visual-only text shaping. Legacy layout and effect transform stay intact.
+      const shape=style.textShape;
+      if(shape && typeof shape==='object'){
+        const bounded=(v,d,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
+        const sx=bounded(shape.scaleX,100,25,250)/100,sy=bounded(shape.scaleY,100,25,250)/100;
+        if(sx!==1||sy!==1){
+          const fx=style.flip==='horizontal'||style.flip==='both'?-1:1;
+          const fy=style.flip==='vertical'||style.flip==='both'?-1:1;
+          node.style.scale=`${fx*sx} ${fy*sy}`;
+        }
+        const outer=bounded(shape.outerWidth,0,0,8),depth=bounded(shape.depth,0,0,12);
+        const color=(v,d)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:d;
+        if(outer||depth){
+          const parts=[];
+          if(outer){const radius=outlineWidth/2+outer,c=color(shape.outerColor,'#000000');
+            for(let ring=1;ring<=3;ring++){const count=ring===3?32:16;for(let i=0;i<count;i++){const a=i*Math.PI*2/count,r=radius*ring/3;parts.push(`${(Math.cos(a)*r).toFixed(2)}px ${(Math.sin(a)*r).toFixed(2)}px 0 ${c}`);}}}
+          for(let i=1;i<=Math.ceil(depth);i++){const d=Math.min(i,depth);parts.push(`${d}px ${d}px 0 ${color(shape.depthColor,'#555555')}`);}
+          if(style.shadow&&shadows[style.shadow]&&style.shadow!=='none')parts.push(shadows[style.shadow]);
+          node.style.textShadow=parts.join(', ');
+        }
+      }
+
 
       const family = style.fontFamily || this.document?.appearance?.typography?.fontFamily || 'serif';
       const families = {

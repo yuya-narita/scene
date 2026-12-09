@@ -9381,6 +9381,29 @@ async function makeStoreZip(entries,onProgress=null){
     color.addEventListener('input',()=>{p.text.outlineColor=color.value.toUpperCase();scheduleDraftSave(80);onPreview();});
     colorWrap.append(colorLabel,color);grid.append(rangeWrap,colorWrap);card.appendChild(grid);
     const note=document.createElement('small');note.className='desktop-live-frame-note';note.textContent=u('0pxで縁取りなし。太さと色はプレビューにすぐ反映されます。','Set width to 0px for no outline. Width and color preview immediately.');card.appendChild(note);
+    if(!mangaActive()){
+      const details=document.createElement('details');
+      const summary=document.createElement('summary');summary.textContent=u('描き文字加工（任意）','Decorative text (optional)');details.append(summary);
+      const shape=p.text.textShape||{};
+      const field=(label,key,min,max,step,fallback,type='number')=>{
+        const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';
+        const name=document.createElement('span');name.textContent=label;
+        const input=document.createElement('input');input.type=type;
+        if(type==='number'){input.min=min;input.max=max;input.step=step;input.value=Number.isFinite(shape[key])?shape[key]:fallback;}
+        else input.value=/^#[0-9a-f]{6}$/i.test(shape[key]||'')?shape[key]:fallback;
+        input.addEventListener('change',()=>{
+          if(type==='number'&&(input.value===''||!Number.isFinite(Number(input.value))))return;
+          captureUndo('描き文字加工を元に戻せます');
+          const text=ensurePresentation(scene).text ||= {};
+          const value=type==='number'?Math.max(min,Math.min(max,Number(input.value))):input.value;
+          text.textShape ||= {};text.textShape[key]=value;input.value=value;
+          scheduleDraftSave(80);onPreview();
+        });wrap.append(name,input);details.append(wrap);return input;
+      };
+      const fields=[field(u('横伸縮 (%)','Horizontal scale (%)'),'scaleX',25,250,1,100),field(u('縦伸縮 (%)','Vertical scale (%)'),'scaleY',25,250,1,100),field(u('外側の縁取り (px)','Outer outline (px)'),'outerWidth',0,8,.5,0),field(u('外側の色','Outer color'),'outerColor',0,0,0,'#000000','color'),field(u('立体影 (px)','Extruded shadow (px)'),'depth',0,12,.5,0),field(u('立体影の色','Extruded shadow color'),'depthColor',0,0,0,'#555555','color')];
+      const reset=document.createElement('button');reset.type='button';reset.textContent=u('描き文字加工だけリセット','Reset decorative text only');reset.addEventListener('click',()=>{captureUndo('描き文字加工を元に戻せます');delete ensurePresentation(scene).text?.textShape;fields.forEach((input,i)=>input.value=[100,100,0,'#000000',0,'#555555'][i]);scheduleDraftSave(80);onPreview();});
+      details.append(reset);card.append(details);
+    }
     return card;
   }
   function framePositionPreset(scene){return scene?.presentation?.text?.position?.preset||scene?.presentation?.frame?.position?.preset||'auto';}
