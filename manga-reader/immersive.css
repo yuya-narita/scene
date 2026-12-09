@@ -37,7 +37,7 @@ main {
 #webtoonScroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;-webkit-overflow-scrolling:touch;}
 .stage.webtoon-reading:not(.spatial){touch-action:pan-y pinch-zoom;}
 .webtoon-page{position:relative;width:100%;max-width:920px;margin:0 auto;background:#faf7ec;overflow:hidden;}
-.webtoon-page img,.webtoon-page canvas{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;}
+.webtoon-page > .webtoon-original{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;}
 .webtoon-page .webtoon-portal{position:absolute;background:transparent;border:0;cursor:zoom-in;padding:0;}
 .webtoon-portal:focus-visible{outline:2px solid var(--accent);}
 .webtoon-portal .portal-cue{right:0;bottom:0;}

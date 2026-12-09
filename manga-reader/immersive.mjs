@@ -576,13 +576,13 @@ function updateWebtoonWords(){
   updateWebtoonWordVisibility();
 }
 function mountWebtoon(row,i){
-  if(row.querySelector('img,canvas'))return;
+  if(row.querySelector(':scope > .webtoon-original'))return;
   const item=project.pages[i];
   if(item.pageImage){
     const img=new Image();img.alt=item.title;img.decoding='async';img.draggable=false;
-    img.src=renderer.resources[item.pageImage];row.prepend(img);
+    img.className='webtoon-original';img.src=renderer.resources[item.pageImage];row.prepend(img);
   }else{
-    const canvas=document.createElement('canvas');canvas.setAttribute('role','img');canvas.setAttribute('aria-label',item.title);
+    const canvas=document.createElement('canvas');canvas.className='webtoon-original';canvas.setAttribute('role','img');canvas.setAttribute('aria-label',item.title);
     const width=Math.max(1,row.clientWidth),scale=Math.min(width*(devicePixelRatio||1)/item.width,1800/Math.max(item.width,item.height),1.75);
     canvas.width=Math.max(1,Math.round(item.width*scale));canvas.height=Math.max(1,Math.round(item.height*scale));
     const r=new ImmersiveRender(canvas,project);r.images=renderer.images;r.setPage(item);
@@ -623,7 +623,7 @@ function setupWebtoon(scenes){
   webtoonObserver=new IntersectionObserver(entries=>{
     if(active)return;
     for(const entry of entries){const row=entry.target,i=Number(row.dataset.index);
-      if(entry.isIntersecting)mountWebtoon(row,i);else row.querySelector('img,canvas')?.remove();}
+      if(entry.isIntersecting)mountWebtoon(row,i);else row.querySelector(':scope > .webtoon-original')?.remove();}
   },{root:scroller,rootMargin:'100% 0px'});
   webtoonRows.forEach(row=>webtoonObserver.observe(row));
   scroller.addEventListener('scroll',()=>{
