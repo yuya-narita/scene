@@ -348,7 +348,7 @@ export function pageEffects(layer,soundButton){
         (url.origin==='https://scene-studio-api.a-hako.workers.dev' && url.pathname.startsWith('/asset/'));
     }catch{return false;}
   }
-  function stop(item){item.stopped=true;clearTimeout(item.delayTimer);item.audio.pause();cancelAnimationFrame(item.fade);item.audio.removeAttribute('src');item.audio.load();retiring.delete(item);}
+  function stop(item){if(item.stopped)return;item.stopped=true;clearTimeout(item.delayTimer);cancelAnimationFrame(item.fade);item.audio.onended=null;item.onFailure=null;item.audio.pause();item.audio.removeAttribute('src');item.audio.load();retiring.delete(item);effects.delete(item);}
   function ramp(item,to,seconds,done){
     cancelAnimationFrame(item.fade);
     const from=item.audio.volume,start=performance.now();
@@ -359,12 +359,30 @@ export function pageEffects(layer,soundButton){
     };step(start);
   }
   let localContext;
-  const buffers=new Map(),linkedBuffers=new Map();
+  // Decoded PCM size, not compressed file size, determines cache residency.
+  const buffers=new Map(),linkedBuffers=new Map(),inflight=new Map();
+  const cacheBudgets=new Map([[buffers,32*1024*1024],[linkedBuffers,8*1024*1024]]);
+  function trimBuffers(cache,limit){
+    let bytes=0;for(const entry of cache.values())bytes+=entry.bytes;
+    while(cache.size>limit||bytes>cacheBudgets.get(cache)){
+      const [key,entry]=cache.entries().next().value;cache.delete(key);bytes-=entry.bytes;
+    }
+  }
   function loadBuffer(src,ctx,cache=buffers,limit=2){
-    if(cache.has(src)){const hit=cache.get(src);cache.delete(src);cache.set(src,hit);return hit;}
-    const result=fetch(src).then(r=>{if(!r.ok)throw Error('audio fetch');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b));
-    result.catch(()=>{if(cache.get(src)===result)cache.delete(src);});
-    cache.set(src,result);while(cache.size>limit)cache.delete(cache.keys().next().value);return result;
+    const hit=cache.get(src);
+    if(hit&&hit.ctx===ctx){cache.delete(src);cache.set(src,hit);return hit.promise;}
+    const other=(cache===buffers?linkedBuffers:buffers).get(src);
+    let pending=inflight.get(ctx);if(!pending){pending=new Map();inflight.set(ctx,pending);}
+    let result=other?.ctx===ctx?other.promise:pending.get(src);
+    if(!result){
+      result=fetch(src).then(r=>{if(!r.ok)throw Error('audio fetch');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b));
+      pending.set(src,result);
+      const done=()=>{if(pending.get(src)===result)pending.delete(src);if(!pending.size&&inflight.get(ctx)===pending)inflight.delete(ctx);};
+      result.then(done,done);
+    }
+    const entry={ctx,promise:result,bytes:0};cache.delete(src);cache.set(src,entry);trimBuffers(cache,limit);
+    result.then(buffer=>{if(cache.get(src)!==entry)return;entry.bytes=buffer.length*buffer.numberOfChannels*4;trimBuffers(cache,limit);},()=>{if(cache.get(src)===entry)cache.delete(src);});
+    return result;
   }
   function warmMusic(){const ctx=context();if(!ctx||!visible)return;for(const c of scenes[index]?.audio||[])if(['bgm','ambient'].includes(c.channel)&&c.action!=='stop'&&c.src&&valid(c.src))loadBuffer(c.src,ctx).catch(()=>{});}
   // Keep short synchronized sounds separate from the two-track music cache.
@@ -386,12 +404,12 @@ export function pageEffects(layer,soundButton){
     let node=null,removed=false,generation=0,volume=1,muted=false,offset=0;
     const gain=ctx.createGain();gain.connect(ctx.destination);
     const update=()=>{gain.gain.value=muted?0:volume;};
-    const buffer=linked?loadBuffer(src,ctx,linkedBuffers,4):loadBuffer(src,ctx);
+    let buffer=linked?loadBuffer(src,ctx,linkedBuffers,4):loadBuffer(src,ctx);
     buffer.catch(()=>{});
     const a={loop:false,onended:null,get volume(){return volume;},set volume(v){volume=v;update();},get muted(){return muted;},set muted(v){muted=v;update();},get currentTime(){return offset;},set currentTime(v){offset=v;},
-      async play(){const token=++generation;const b=await buffer;if(removed||token!==generation)return;if(ctx.state!=='running')await ctx.resume();if(removed||token!==generation)return;if(ctx.state!=='running')throw new DOMException('Audio suspended','NotAllowedError');
-        node=ctx.createBufferSource();node.buffer=b;node.loop=a.loop;node.connect(gain);node.onended=()=>{if(token===generation)a.onended?.();};node.start(0,Math.min(offset,b.duration));},
-      pause(){generation++;if(node){try{node.stop();}catch{}node.disconnect();node=null;}},removeAttribute(){removed=true;a.pause();gain.disconnect();},load(){} };
+      async play(){if(removed)return;const token=++generation;const b=await buffer;if(removed||token!==generation)return;if(ctx.state!=='running')await ctx.resume();if(removed||token!==generation)return;if(ctx.state!=='running')throw new DOMException('Audio suspended','NotAllowedError');
+        node=ctx.createBufferSource();node.buffer=b;node.loop=a.loop;node.connect(gain);node.onended=()=>{if(token!==generation)return;const ended=node;node=null;ended.onended=null;ended.disconnect();a.onended?.();};node.start(0,Math.min(offset,b.duration));},
+      pause(){generation++;if(node){node.onended=null;try{node.stop();}catch{}node.disconnect();node=null;}},removeAttribute(){if(removed)return;removed=true;a.pause();a.onended=null;buffer=null;gain.disconnect();},load(){} };
     return a;
   }
   function play(cmd,fade=0){
@@ -405,11 +423,11 @@ export function pageEffects(layer,soundButton){
       if(e?.name==='NotAllowedError'){item.blocked=true;soundButton.textContent='♪!';soundButton.setAttribute('aria-label','音声を再開');return;}
       if(item.audio===audio&&!(audio instanceof Audio)){
         // A remote asset may support media playback but not Web Audio CORS or decoding.
-        const replacement=new Audio(cmd.src);replacement.loop=audio.loop;replacement.volume=audio.volume;replacement.muted=muted;if(cmd.linkedSE)replacement.onended=audio.onended;
+        const replacement=new Audio(cmd.src);replacement.loop=audio.loop;replacement.volume=audio.volume;replacement.muted=muted;replacement.onended=audio.onended;
         audio.removeAttribute('src');item.audio=replacement;try{replacement.currentTime=Number(cmd.startAt)||0;}catch{}
         replacement.play().catch(failed);return;
       }
-      console.warn('漫画の音源を再生できませんでした',e);if(cmd.linkedSE)item.onFailure?.();
+      console.warn('漫画の音源を再生できませんでした',e);item.onFailure?.();
     }
     audio.play().catch(failed);ramp(item,Math.max(0,Math.min(1,cmd.volume??1)),fade);
     return item;
@@ -425,7 +443,7 @@ export function pageEffects(layer,soundButton){
     if(delay>0)item.timer=setTimeout(launch,delay);else launch();
     return ()=>stopLinked(item);
   };
-  function once(cmd){const launch=()=>{let remaining=Math.max(1,Math.min(30,Math.round(Number(cmd.repeat??cmd.count)||1)));const next=()=>{const item=play(cmd,(Number(cmd.fadeIn)||0)/1000);if(item){effects.add(item);item.audio.onended=()=>{effects.delete(item);stop(item);if(--remaining>0)next();};}};next();};if(Number(cmd.delay)>0){const pending={cmd,audio:{pause(){},removeAttribute(){},load(){}},delayTimer:0};effects.add(pending);pending.delayTimer=setTimeout(()=>{effects.delete(pending);if(!pending.stopped)launch();},Math.min(30000,Number(cmd.delay)));}else launch();}
+  function once(cmd){const launch=()=>{let remaining=Math.max(1,Math.min(30,Math.round(Number(cmd.repeat??cmd.count)||1)));const next=()=>{const item=play(cmd,(Number(cmd.fadeIn)||0)/1000);if(item){effects.add(item);item.onFailure=()=>stop(item);item.audio.onended=()=>{stop(item);if(--remaining>0)next();};}};next();};if(Number(cmd.delay)>0){const pending={cmd,audio:{pause(){},removeAttribute(){},load(){}},delayTimer:0};effects.add(pending);pending.delayTimer=setTimeout(()=>{effects.delete(pending);if(!pending.stopped)launch();},Math.min(30000,Number(cmd.delay)));}else launch();}
   function music(){
     for(const channel of ['bgm','ambient']){
       let desired=null,volumeCommand=null,stopCommand=null;
@@ -479,7 +497,7 @@ export function pageEffects(layer,soundButton){
     replayWords(){if(visible&&!inside)playMangaWords(layer,scenes[index]);},
     stopWords(){stopMangaWords(layer);},
     words(scene){if(index>=0&&scenes[index]){Object.assign(scenes[index],scene);soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src)||s?.mangaImageLayers?.some(a=>a.mangaSE?.src));render(null);}},
-    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){lastTextKey="";delete layer.dataset.wordsKey;routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;warmMusic();warmLinked();render(change?'page':null);},
+    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){lastTextKey="";delete layer.dataset.wordsKey;routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;if(change||returning){warmMusic();warmLinked();}render(change?'page':null);},
     position(p){
       if(!visible||!inside)return;
       const node=scenes[index]?.mangaTextNode,was=routePosition;routePosition=p;
