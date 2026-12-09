@@ -53,6 +53,36 @@ function mountMangaFrame(motion,scene,frame,f){
   };
 }
 export function fitMangaWordFrame(word){word.querySelector('.manga-word-motion')?._mangaDrawFrame?.();}
+// Manga-only authoring transforms, independent of the entrance/exit animations.
+const shapeNumber=(value,fallback,min,max)=>typeof value==='number'&&Number.isFinite(value)?Math.max(min,Math.min(max,value)):fallback;
+function applyMangaWordShape(layer,ink,t,baseShadow){
+  const shape=t.mangaShape||{};
+  const x=shapeNumber(shape.scaleX,100,25,250)/100,y=shapeNumber(shape.scaleY,100,25,250)/100;
+  const skew=shapeNumber(shape.skew,0,-45,45);
+  const transform=`skewX(${skew}deg) scale(${x},${y})`;
+  layer.style.setProperty('--manga-word-shape',transform);
+  if(x!==1||y!==1||skew!==0){
+    const anchor=layer.style.transform||'translateX(-50%)';
+    layer.style.transform=anchor+' '+transform;
+  }
+  // Multiple sharp text shadows form the outer outline, independently of
+  // the native inner stroke. Keep the SVG frame and animated ink separate.
+  const extra=shapeNumber(shape.outerWidth,0,0,8),depth=shapeNumber(shape.depth,0,0,12);
+  const safeColor=(v,fallback)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:fallback;
+  const outer=safeColor(shape.outerColor,'#000000'),depthColor=safeColor(shape.depthColor,'#555555');
+  const shadows=[];
+  if(extra>0){
+    const radius=shapeNumber(t.outlineWidth,0,0,12)/2+extra;
+    // Three sampled rings, bounded to 64 shadows per word.
+    for(let r=1;r<=3;r++){
+      const distance=radius*r/3,count=r===3?32:16;
+      for(let i=0;i<count;i++){const a=i*2*Math.PI/count;shadows.push(`${(Math.cos(a)*distance).toFixed(2)}px ${(Math.sin(a)*distance).toFixed(2)}px 0 ${outer}`);}
+    }
+  }
+  for(let i=1;i<=Math.ceil(depth);i++){const d=Math.min(i,depth);shadows.push(`${d}px ${d}px 0 ${depthColor}`);}
+  if(baseShadow&&baseShadow!=='none')shadows.push(baseShadow);
+  if(extra||depth){layer.style.textShadow='none';ink.style.textShadow=shadows.join(', ')||'none';}
+}
 // Render the supported common Scene typography on the manga overlay.
 function renderMangaWord(layer,scene,show){
   layer.hidden=!show;layer.textContent=show?scene.text:'';
@@ -83,6 +113,7 @@ function renderMangaWord(layer,scene,show){
   const shell=document.createElement('div'),motion=document.createElement('div'),ink=document.createElement('span');
   shell.className='manga-word-shell';motion.className='manga-word-motion';ink.className='manga-word-ink';
   layer._mangaText=scene.text;ink.textContent=scene.text;
+  applyMangaWordShape(layer,ink,t,layer.style.textShadow);
   if(['horizontal','vertical','both'].includes(t.flip))ink.style.scale=t.flip==='horizontal'?'-1 1':t.flip==='vertical'?'1 -1':'-1 -1';
   for(const prop of ['background','border','borderRadius','padding']){if(layer.style[prop])motion.style[prop]=layer.style[prop];layer.style.removeProperty(prop.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()));}
   layer.classList.add('manga-word-v4');motion.append(ink);if(bubble)mountMangaFrame(motion,scene,frame,f);shell.append(motion);layer.replaceChildren(shell);

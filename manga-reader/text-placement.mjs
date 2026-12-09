@@ -54,7 +54,7 @@ export function positionText(layer,placement,{screen,page,world,inside=false}={}
     if(!rect)return;
     pt={x:rect.x+clamp(placement.x,0,1)*rect.w,y:rect.y+clamp(placement.y,0,1)*rect.h};
   }
-  Object.assign(layer.style,{left:pt.x+'px',top:pt.y+'px',bottom:'auto',transform:'translate(-50%,-50%)'});
+  Object.assign(layer.style,{left:pt.x+'px',top:pt.y+'px',bottom:'auto',rotate:'none',transformOrigin:'50% 50%',transform:'translate(-50%,-50%) rotate(var(--manga-word-angle,0deg)) var(--manga-word-shape,scale(1))'});
   const metrics=placement.mode==='page'?pageTextMetrics(rect):null;
   if(metrics){
     // Distances are logical authoring pixels, scaled once by the outer word.
@@ -70,6 +70,6 @@ export function positionText(layer,placement,{screen,page,world,inside=false}={}
     // Translation is not scaled or rotated: the anchor remains exactly at pt.
     layer.style.rotate='none';
     layer.style.transformOrigin='50% 50%';
-    layer.style.transform=`translate(-50%,-50%) rotate(var(--manga-word-angle,0deg)) scale(${metrics.scale})`;
+    layer.style.transform=`translate(-50%,-50%) rotate(var(--manga-word-angle,0deg)) scale(${metrics.scale}) var(--manga-word-shape,scale(1))`;
   }
 }
