@@ -131,6 +131,7 @@ export function playMangaWords(layer,scene){
   for(const {word,s} of visible){
     const p=s.presentation||{},t=p.text||{},timing=p.effectTiming||{},shell=word.querySelector('.manga-word-shell'),motion=word.querySelector('.manga-word-motion'),ink=word.querySelector('.manga-word-ink');
     const duration=effectNumber(timing.duration,.8,.08,6)*1000,delay=effectNumber(timing.delay,0,0,30)*1000;
+    const pageFixed=s.mangaTextPlacement?.mode==='page';
     const frameSync=p.frame?.motion==='sync',target=frameSync?motion:ink;
     const effect=p.effect||'none',typing=p.typing?.enabled||effect==='typewriter';
     const wait=delay>0?`mangaWait 1ms step-end ${delay}ms backwards`:'';
@@ -139,14 +140,20 @@ export function playMangaWords(layer,scene){
     if(exit){
       const after=effectNumber(exit.after,0,0,120000),fade=effectNumber(exit.fade,700,100,4000);
       const v=vectors[String(exit.motion||'').replace(/^up/,'top').replace(/^down/,'bottom')]||[0,0];
-      shell.style.setProperty('--manga-exit-x',`${v[0]*Math.max(60,Math.min(240,layer.clientWidth*.3))}px`);
-      shell.style.setProperty('--manga-exit-y',`${v[1]*Math.max(60,Math.min(240,layer.clientHeight*.2))}px`);
+      shell.style.setProperty('--manga-exit-x',pageFixed?`calc(${v[0]} * var(--manga-exit-distance-x,108px))`:`${v[0]*Math.max(60,Math.min(240,layer.clientWidth*.3))}px`);
+      shell.style.setProperty('--manga-exit-y',pageFixed?`calc(${v[1]} * var(--manga-exit-distance-y,100px))`:`${v[1]*Math.max(60,Math.min(240,layer.clientHeight*.2))}px`);
       const name=exit.motion==='shatter'?'spDisappearShatter':exit.motion==='explode'?'spDisappearExplode':'mangaExit';
       animations.push(`${name} ${fade}ms ease-out ${after}ms forwards`);
     }
     shell.style.animation=animations.join(', ');
     const vector=vectors[t.entryDirection];
-    if(vector&&target.animate){const dx=vector[0]*Math.max(48,Math.min(240,layer.clientWidth*.28)),dy=vector[1]*Math.max(48,Math.min(240,layer.clientHeight*.18));target.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration,delay,fill:'backwards',easing:'cubic-bezier(.18,.72,.24,1)'});}
+    let directional='';
+    if(vector&&pageFixed){
+      target.style.setProperty('--manga-entry-x',`calc(${vector[0]} * var(--manga-entry-distance-x,100.8px))`);
+      target.style.setProperty('--manga-entry-y',`calc(${vector[1]} * var(--manga-entry-distance-y,90px))`);
+      directional=`mangaPageEnterDirection ${duration}ms cubic-bezier(.18,.72,.24,1) ${delay}ms backwards`;
+      target.style.animation=directional;
+    }else if(vector&&target.animate){const dx=vector[0]*Math.max(48,Math.min(240,layer.clientWidth*.28)),dy=vector[1]*Math.max(48,Math.min(240,layer.clientHeight*.18));target.animate([{translate:`${dx}px ${dy}px`},{translate:'0px 0px'}],{duration,delay,fill:'backwards',easing:'cubic-bezier(.18,.72,.24,1)'});}
     if(typing){
       const chars=Array.from(word._mangaText||'');if(chars.length>2000)continue;
       const speed=effectNumber(p.typing?.speed,55,10,250),frag=document.createDocumentFragment();
@@ -157,9 +164,10 @@ export function playMangaWords(layer,scene){
       }
       ink.replaceChildren(frag);
     }else if(Object.hasOwn(mangaEntranceNames,effect)){
-      const name=effect==='stretch'&&t.writingMode==='vertical-rl'?'spFxStretchVerticalAhako':mangaEntranceNames[effect];
+      let name=effect==='stretch'&&t.writingMode==='vertical-rl'?'spFxStretchVerticalAhako':mangaEntranceNames[effect];
+      if(pageFixed&&['slam','glitchHit','glitchHitRight','rush'].includes(effect))name+='MangaPage';
       const easing=effect.startsWith('glitchHit')?'steps(8,end)':'cubic-bezier(.18,.82,.2,1)';
-      target.style.animation=`${name} ${duration}ms ${easing} ${delay}ms backwards`;
+      target.style.animation=[directional,`${name} ${duration}ms ${easing} ${delay}ms backwards`].filter(Boolean).join(', ');
       // The synchronized frame follows the same effect, while placement never moves.
     }
   }

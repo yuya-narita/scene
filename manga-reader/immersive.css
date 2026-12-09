@@ -290,3 +290,41 @@ main {
 .manga-word-motion[data-frame-type] .manga-frame-bleed,.manga-word-motion[data-frame-type] .manga-frame-ghost,.manga-word-motion[data-frame-type] .manga-frame-ink{stroke:var(--manga-frame-stroke,#171512)}
 .manga-word-motion[data-frame-type] .manga-frame-scuff{stroke:var(--manga-frame-fill,#fffdf8)}
 .manga-word-motion .manga-word-ink{position:relative;z-index:1;}
+
+/* Phase 5-B: page-relative motion in the 360px authoring coordinate space. */
+@keyframes mangaPageEnterDirection{from{translate:var(--manga-entry-x,0px) var(--manga-entry-y,0px)}to{translate:0px 0px}}
+@keyframes spFxSlamV2MangaPage{
+  0%{opacity:0;transform:perspective(700px) translate3d(0,calc(-62 * var(--manga-page-unit-y,5px)),420px) rotateX(-18deg) scale(5.2);filter:blur(8px)}
+  52%{opacity:1;transform:perspective(700px) translate3d(0,16px,0) rotateX(0) scale(1.08,.72);filter:blur(0)}
+  62%{transform:perspective(700px) translate3d(0,-8px,0) scale(.96,1.10)}
+  76%{transform:translate3d(0,3px,0) scale(1.025,.97)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:none}
+}
+@keyframes spFxGlitchHitV2MangaPage{
+  0%{opacity:0;transform:translateX(calc(-34 * var(--manga-page-unit-x,3.6px))) scale(2.8) skewX(-28deg);filter:blur(7px)}
+  12%{opacity:1;transform:translateX(calc(34 * var(--manga-page-unit-x,3.6px))) scale(2.15) skewX(28deg);filter:blur(2px)}
+  25%{transform:translateX(calc(-24 * var(--manga-page-unit-x,3.6px))) scale(1.75) skewX(-20deg);filter:none}
+  38%{transform:translateX(calc(24 * var(--manga-page-unit-x,3.6px))) scale(1.48) skewX(20deg)}
+  52%{transform:translateX(calc(-14 * var(--manga-page-unit-x,3.6px))) scale(1.28) skewX(-12deg)}
+  66%{transform:translateX(calc(14 * var(--manga-page-unit-x,3.6px))) scale(1.18) skewX(12deg)}
+  80%{transform:translateX(calc(-6 * var(--manga-page-unit-x,3.6px))) scale(1.08) skewX(-5deg)}
+  90%{transform:translateX(calc(6 * var(--manga-page-unit-x,3.6px))) scale(1.04) skewX(5deg)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:none}
+}
+@keyframes spFxGlitchHitRightV2MangaPage{
+  0%{opacity:0;transform:translateX(calc(34 * var(--manga-page-unit-x,3.6px))) scale(2.8) skewX(28deg);filter:blur(7px)}
+  12%{opacity:1;transform:translateX(calc(-34 * var(--manga-page-unit-x,3.6px))) scale(2.15) skewX(-28deg);filter:blur(2px)}
+  25%{transform:translateX(calc(24 * var(--manga-page-unit-x,3.6px))) scale(1.75) skewX(20deg);filter:none}
+  38%{transform:translateX(calc(-24 * var(--manga-page-unit-x,3.6px))) scale(1.48) skewX(-20deg)}
+  52%{transform:translateX(calc(14 * var(--manga-page-unit-x,3.6px))) scale(1.28) skewX(12deg)}
+  66%{transform:translateX(calc(-14 * var(--manga-page-unit-x,3.6px))) scale(1.18) skewX(-12deg)}
+  80%{transform:translateX(calc(6 * var(--manga-page-unit-x,3.6px))) scale(1.08) skewX(5deg)}
+  90%{transform:translateX(calc(-6 * var(--manga-page-unit-x,3.6px))) scale(1.04) skewX(-5deg)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:none}
+}
+@keyframes spFxRushV2MangaPage{
+  0%{opacity:0;transform:perspective(700px) translate3d(calc(-110 * var(--manga-page-unit-x,3.6px)),0,340px) scale(3.2) skewX(-24deg);filter:blur(10px)}
+  58%{opacity:1;transform:translate3d(26px,0,0) scale(1.12) skewX(5deg);filter:blur(0)}
+  76%{transform:translate3d(-9px,0,0) scale(.98) skewX(-2deg)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:none}
+}

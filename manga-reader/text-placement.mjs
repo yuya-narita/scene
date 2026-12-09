@@ -57,6 +57,14 @@ export function positionText(layer,placement,{screen,page,world,inside=false}={}
   Object.assign(layer.style,{left:pt.x+'px',top:pt.y+'px',bottom:'auto',transform:'translate(-50%,-50%)'});
   const metrics=placement.mode==='page'?pageTextMetrics(rect):null;
   if(metrics){
+    // Distances are logical authoring pixels, scaled once by the outer word.
+    const h=metrics.height;
+    layer.style.setProperty('--manga-page-unit-x',metrics.width/100+'px');
+    layer.style.setProperty('--manga-page-unit-y',h/100+'px');
+    layer.style.setProperty('--manga-entry-distance-x',Math.max(48,Math.min(240,metrics.width*.28))+'px');
+    layer.style.setProperty('--manga-entry-distance-y',Math.max(48,Math.min(240,h*.18))+'px');
+    layer.style.setProperty('--manga-exit-distance-x',Math.max(60,Math.min(240,metrics.width*.3))+'px');
+    layer.style.setProperty('--manga-exit-distance-y',Math.max(60,Math.min(240,h*.2))+'px');
     layer.style.maxWidth=metrics.width*.88+'px';
     if(layer.style.writingMode==='vertical-rl')layer.style.maxHeight=metrics.height*.70+'px';
     // Translation is not scaled or rotated: the anchor remains exactly at pt.
