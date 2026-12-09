@@ -1,4 +1,4 @@
-import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-particles-3';
+import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-perf-1';
 
 // All measurements use the stable placement wrapper, never the animated ink.
 // The stage clips the zoomed scroller; intersect both and the page itself.
@@ -68,6 +68,9 @@ export function suspendWebtoonWords(layer){
 export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false,viewport=clip){
   let visit=visits.get(layer);
   if(!reading||layer.hidden){reset(layer,visit);return;}
+  // An already prepared, offscreen page has no active animation to update.
+  // Keep the waiting classes intact; recheck identity when it enters view.
+  if(!clip&&visit&&!visit.inView&&visit.key===layer.dataset.wordsKey&&visit.children.length===layer.children.length&&visit.children[0]===layer.children[0]&&visit.children.at(-1)===layer.children[layer.children.length-1])return;
   visit=prepare(layer,scene);
   if(reduced)for(const word of visit.nodes)word.classList.remove(pendingClass);
   if(!clip){
@@ -75,8 +78,7 @@ export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false,viewpo
     return;
   }
   visit.inView=true;if(visit.closed)return;
-  const layerRect=layer.getBoundingClientRect();
-  if(!visit.particlesStarted&&reachesWebtoonTrigger(layerRect,clip,viewport)){
+  if(!visit.particlesStarted&&reachesWebtoonTrigger(layer.getBoundingClientRect(),clip,viewport)){
     visit.particlesStarted=true;
     startMangaParticles(layer,scene);
   }
