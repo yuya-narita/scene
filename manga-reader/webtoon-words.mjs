@@ -1,4 +1,4 @@
-import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord} from './page-effects.mjs?v=manga-image-se-1';
+import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-particles-1';
 
 // All measurements use the stable placement wrapper, never the animated ink.
 // The stage clips the zoomed scroller; intersect both and the page itself.
@@ -20,8 +20,8 @@ const visits=new WeakMap();
 const pendingClass='manga-webtoon-waiting';
 function cancelGlobal(visit){clearTimeout(visit.timer);visit.timer=0;visit.deadline=Infinity;}
 function reset(layer,visit){
-  if(visit){cancelGlobal(visit);if(visit.started.size||visit.closed)stopMangaWords(layer);}
-  for(const word of layer.children)word.classList.remove(pendingClass);
+  if(visit){cancelGlobal(visit);if(visit.started.size||visit.closed||visit.particlesStarted)stopMangaWords(layer);}
+  for(const word of layer.children)if(word.classList?.contains('manga-word'))word.classList.remove(pendingClass);
   visits.delete(layer);
 }
 function needsEntrance(scene){
@@ -33,7 +33,7 @@ function prepare(layer,scene){
   if(visit&&visit.key===layer.dataset.wordsKey&&visit.nodes.length===layer.children.length&&visit.nodes.every((word,i)=>word===layer.children[i]))return visit;
   reset(layer,visit);
   const entries=new Map(mangaWordEntries(scene).map(({id,scene:s})=>[id,s]));
-  visit={key:layer.dataset.wordsKey,nodes:[...layer.children],entries,started:new Map(),deadline:Infinity,timer:0,closed:false,inView:false};
+  visit={key:layer.dataset.wordsKey,nodes:[...layer.children].filter(word=>word.classList?.contains('manga-word')),entries,started:new Map(),deadline:Infinity,timer:0,closed:false,inView:false,particlesStarted:false};
   visits.set(layer,visit);
   for(const word of visit.nodes)word.classList.toggle(pendingClass,needsEntrance(entries.get(word.dataset.wordId)));
   return visit;
@@ -58,7 +58,7 @@ function scheduleGlobal(layer,visit,exit,startedAt){
 }
 export function suspendWebtoonWords(layer){
   const visit=visits.get(layer);if(!visit)return;
-  cancelGlobal(visit);visit.closed=false;
+  cancelGlobal(visit);visit.closed=false;visit.particlesStarted=false;
   stopMangaWords(layer);
   for(const word of visit.nodes)word.classList.toggle(pendingClass,!visit.started.has(word)&&needsEntrance(visit.entries.get(word.dataset.wordId)));
 }
@@ -72,6 +72,11 @@ export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false,viewpo
     return;
   }
   visit.inView=true;if(visit.closed)return;
+  const layerRect=layer.getBoundingClientRect();
+  if(!visit.particlesStarted&&reachesWebtoonTrigger(layerRect,clip,viewport)){
+    visit.particlesStarted=true;
+    startMangaParticles(layer,scene);
+  }
   for(const word of visit.nodes){
     if(visit.started.has(word))continue;
     const s=visit.entries.get(word.dataset.wordId);if(!s)continue;

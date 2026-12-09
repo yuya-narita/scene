@@ -142,7 +142,8 @@ function renderMangaImage(layer,scene){
   img.addEventListener('error',()=>{img.style.visibility='hidden';});
   ink.append(img);motion.append(ink);shell.append(motion);layer.replaceChildren(shell);
 }
-function hasMangaContent(s){return !!s?.mangaImage?.src||typeof s?.text==='string'&&Boolean(s.text.trim());}
+function mangaParticleEntries(scene){return Array.isArray(scene?.mangaParticles)?scene.mangaParticles.filter(item=>item&&typeof item.id==='string'&&item.id&&item.kind).slice(0,8):[];}
+function hasMangaContent(s){return !!s?.mangaImage?.src||typeof s?.text==='string'&&Boolean(s.text.trim())||mangaParticleEntries(s).length>0;}
 // The original Scene text is layer 0; additional layers have stable IDs.
 export function mangaWordEntries(scene){
   if(!scene)return [];
@@ -154,7 +155,49 @@ export function mangaWordEntries(scene){
     seen.add(item.id);return true;
   }).map(item=>({id:item.id,scene:item}))];
 }
-export function mangaWordKey(scene){return JSON.stringify(mangaWordEntries(scene).map(({id,scene:s})=>[id,s.text,s.type,s.presentation?.text,s.presentation?.frame,s.presentation?.effect,s.presentation?.effectTiming,s.presentation?.typing,s.presentation?.disappear,s.mangaTextPlacement,s.mangaImage,s.mangaSE]));}
+export function mangaWordKey(scene){return JSON.stringify({layers:mangaWordEntries(scene).map(({id,scene:s})=>[id,s.text,s.type,s.presentation?.text,s.presentation?.frame,s.presentation?.effect,s.presentation?.effectTiming,s.presentation?.typing,s.presentation?.disappear,s.mangaTextPlacement,s.mangaImage,s.mangaSE]),particles:mangaParticleEntries(scene)});}
+const particleStops=new WeakMap();
+function particleSpec(item){
+  const kind=String(item?.kind||'snow');
+  const count=Math.round(shapeNumber(item?.count,kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,4,260));
+  const size=shapeNumber(item?.size,100,20,300)/100;
+  const speed=shapeNumber(item?.speed,100,20,300)/100;
+  const opacity=shapeNumber(item?.opacity,55,0,100)/100;
+  const drift=shapeNumber(item?.drift,kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,-100,100)/100;
+  const delay=Math.round(shapeNumber(item?.delay,0,0,30000));
+  return {kind,count,size,speed,opacity,drift,delay,front:Boolean(item?.front)};
+}
+function drawStar(ctx,x,y,r,a){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.beginPath();for(let i=0;i<4;i++){ctx.moveTo(-r,0);ctx.lineTo(r,0);ctx.rotate(Math.PI/4);}ctx.stroke();ctx.restore();}
+function createParticleParticle(spec,w,h){
+  const resetY=()=>Math.random()*h, resetX=()=>Math.random()*w;
+  const p={x:resetX(),y:resetY(),seed:Math.random()*Math.PI*2,spin:(Math.random()-.5)*0.06};
+  if(spec.kind==='rain'){p.length=(8+Math.random()*16)*spec.size;p.vy=(420+Math.random()*380)*spec.speed;p.vx=spec.drift*220*spec.speed+(Math.random()-.5)*30;}
+  else if(spec.kind==='sakura'){p.size=(6+Math.random()*10)*spec.size;p.vy=(22+Math.random()*34)*spec.speed;p.vx=(spec.drift*90)+(Math.random()-.5)*38;p.rot=Math.random()*Math.PI*2;}
+  else if(spec.kind==='sparkle'){p.size=(1.5+Math.random()*4.5)*spec.size;p.vy=(4+Math.random()*8)*spec.speed;p.vx=(Math.random()-.5)*8+spec.drift*10;p.phase=Math.random()*Math.PI*2;}
+  else {p.size=(1.5+Math.random()*5.5)*spec.size;p.vy=(18+Math.random()*48)*spec.speed;p.vx=(Math.random()-.5)*12+spec.drift*28;p.phase=Math.random()*Math.PI*2;}
+  return p;
+}
+function startParticleHost(host){
+  if(particleStops.has(host))return;
+  const spec=particleSpec(host._particleSpec||{}),canvas=host.querySelector('canvas');if(!canvas)return;
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  const state={spec,raf:0,timer:0,last:0,particles:[],w:0,h:0};
+  const resize=()=>{const rect=host.getBoundingClientRect(),dpr=Math.max(1,Math.min(2,globalThis.devicePixelRatio||1));const w=Math.max(1,Math.round(rect.width)),h=Math.max(1,Math.round(rect.height));if(w===state.w&&h===state.h)return;state.w=w;state.h=h;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);state.particles=Array.from({length:spec.count},()=>createParticleParticle(spec,w,h));};
+  const reset=(p,top=false)=>{p.x=Math.random()*Math.max(1,state.w);p.y=top?(-20-Math.random()*Math.max(40,state.h*.2)):state.h+20+Math.random()*40;if(spec.kind==='rain'){p.length=(8+Math.random()*16)*spec.size;p.vy=(420+Math.random()*380)*spec.speed;p.vx=spec.drift*220*spec.speed+(Math.random()-.5)*30;}else if(spec.kind==='sakura'){p.size=(6+Math.random()*10)*spec.size;p.vy=(22+Math.random()*34)*spec.speed;p.vx=(spec.drift*90)+(Math.random()-.5)*38;p.rot=Math.random()*Math.PI*2;}else if(spec.kind==='sparkle'){p.size=(1.5+Math.random()*4.5)*spec.size;p.vy=(4+Math.random()*8)*spec.speed;p.vx=(Math.random()-.5)*8+spec.drift*10;p.phase=Math.random()*Math.PI*2;}else{p.size=(1.5+Math.random()*5.5)*spec.size;p.vy=(18+Math.random()*48)*spec.speed;p.vx=(Math.random()-.5)*12+spec.drift*28;p.phase=Math.random()*Math.PI*2;}};
+  const draw=(now)=>{resize();if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';for(const p of state.particles){if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${0.18+spec.opacity*0.55})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12;p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
+  };
+  const loop=now=>{draw(now);state.raf=requestAnimationFrame(loop);};
+  const start=()=>{resize();state.last=0;state.raf=requestAnimationFrame(loop);};
+  if(spec.delay>0)state.timer=setTimeout(start,spec.delay);else start();
+  particleStops.set(host,()=>{clearTimeout(state.timer);cancelAnimationFrame(state.raf);ctx.clearRect(0,0,state.w,state.h);particleStops.delete(host);});
+}
+function stopParticleHost(host){particleStops.get(host)?.();}
+export function startMangaParticles(layer,scene){for(const host of layer.querySelectorAll('.manga-particle-host')){if(host._particleScene!==scene)continue;startParticleHost(host);}}
+export function stopMangaParticles(layer){for(const host of layer.querySelectorAll('.manga-particle-host'))stopParticleHost(host);}
+function renderMangaParticles(layer,scene){
+  const particles=mangaParticleEntries(scene);
+  for(const item of particles){const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='manga-particle-host';host.dataset.particleId=item.id;host._particleSpec=item;host._particleScene=scene;Object.assign(host.style,{position:'absolute',inset:'0',pointerEvents:'none',overflow:'hidden',zIndex:item.front?'3':'0'});Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%'});host.append(canvas);layer.append(host);}
+}
 // The reader owns audio; each word owns its cancellable playback lifetime.
 let linkedSEStart=null;
 const linkedSEStops=new WeakMap();
@@ -169,14 +212,17 @@ function startLinkedSE(word,scene,delay,exit){
 export function renderMangaWords(layer,scene,show){
   const key=show?mangaWordKey(scene):'';
   if(layer.dataset.wordsKey===key)return;
-  cancelMangaLinkedSE(layer);
+  cancelMangaLinkedSE(layer);stopMangaParticles(layer);
   layer.dataset.wordsKey=key;
   layer.removeAttribute('style');
   layer.replaceChildren();
-  const entries=show?mangaWordEntries(scene).filter(({scene:s})=>hasMangaContent(s)):[];
-  layer.hidden=!entries.length;
+  const entries=show?mangaWordEntries(scene).filter(({scene:s})=>!!s?.mangaImage?.src||typeof s?.text==='string'&&Boolean(s.text.trim())):[];
+  const particles=show?mangaParticleEntries(scene):[];
+  layer.hidden=!(entries.length||particles.length);
+  if(layer.hidden)return;
+  renderMangaParticles(layer,scene);
   for(const {id,scene:s} of entries){
-    const word=document.createElement('div');word.className='manga-word';word.dataset.wordId=id;
+    const word=document.createElement('div');word.className='manga-word';word.dataset.wordId=id;word.style.position='absolute';word.style.zIndex='2';
     if(s.mangaImage)renderMangaImage(word,s);else renderMangaWord(word,s,true);layer.append(word);fitMangaWordFrame(word);
   }
 }
@@ -184,7 +230,9 @@ const mangaEntranceNames={"auto": "spAutoFadeRise13", "fade": "spOriginalFade", 
 const effectNumber=(value,fallback,min,max)=>Number.isFinite(Number(value))&&value!==null&&value!==''?Math.max(min,Math.min(max,Number(value))):fallback;
 function resetMangaWordEffects(layer,onlyWord=null){
   cancelMangaLinkedSE(layer,onlyWord);
+  if(!onlyWord)stopMangaParticles(layer);
   for(const word of layer.children){
+    if(!word.classList?.contains('manga-word'))continue;
     if(onlyWord&&word!==onlyWord)continue;
     const shell=word.querySelector('.manga-word-shell'),motion=word.querySelector('.manga-word-motion'),ink=word.querySelector('.manga-word-ink');
     if(!shell||!motion||!ink)continue;
@@ -217,6 +265,7 @@ export function exitWebtoonWord(layer,scene,word,exit){
 export function playMangaWords(layer,scene,onlyWord=null){
   resetMangaWordEffects(layer,onlyWord);
   if(layer.hidden)return;
+  startMangaParticles(layer,scene);
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const entries=new Map(mangaWordEntries(scene).map(({id,scene:s})=>[id,s]));
   const visible=[...layer.children].map(word=>({word,s:entries.get(word.dataset.wordId)})).filter(x=>x.s&&(!onlyWord||x.word===onlyWord));
@@ -263,7 +312,7 @@ export function playMangaWords(layer,scene,onlyWord=null){
     }
   }
 }
-export function stopMangaWords(layer){resetMangaWordEffects(layer);}
+export function stopMangaWords(layer){stopMangaParticles(layer);resetMangaWordEffects(layer);}
 
 // Scene audio follows the committed page; camera-node music starts once and persists.
 export function pageEffects(layer,soundButton){
@@ -379,9 +428,10 @@ export function pageEffects(layer,soundButton){
     }
   }
   function render(trigger){
-    music();const scene=scenes[index],show=visible&&!inside&&mangaWordEntries(scene).some(({scene:s})=>hasMangaContent(s));
+    music();const scene=scenes[index],show=visible&&!inside&&(mangaWordEntries(scene).some(({scene:s})=>!!s?.mangaImage?.src||typeof s?.text==='string'&&Boolean(s.text.trim()))||mangaParticleEntries(scene).length>0);
     const key=JSON.stringify([index,Boolean(show),mangaWordKey(scene)]);
     if(key!==lastTextKey){lastTextKey=key;renderMangaWords(layer,scene,show);if(show&&!editor&&!webtoonMode&&trigger==='page')playMangaWords(layer,scene);}
+    else if(show&&!editor&&!webtoonMode&&trigger==='page'&&!mangaWordEntries(scene).some(({scene:s})=>!!s?.mangaImage?.src||typeof s?.text==='string'&&Boolean(s.text.trim()))&&mangaParticleEntries(scene).length){startMangaParticles(layer,scene);}
     if(visible&&trigger&&trigger!=='node')for(const cmd of scene?.audio||[]){
       if(['se','oneshot'].includes(cmd.channel)&&cmd.action!=='stop'&&cmd.mangaScope!=='node'&&cmd.src&&((cmd.mangaScope==='dive')===(trigger==='dive')))once(cmd);
     }

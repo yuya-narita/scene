@@ -8487,13 +8487,13 @@ async function makeStoreZip(entries,onProgress=null){
     if(!mangaLiveFrame){
       player?._stopAllAudio?.(true);
       mangaLiveDoc=doc;mangaLiveProject=key;mangaLiveFrame=document.createElement('iframe');mangaLiveFrame.className='manga-inline-preview';mangaLiveFrame.title='漫画ライブプレビュー';mangaLiveFrame.allow='autoplay; fullscreen';playerHost.append(mangaLiveFrame);
-      mangaLiveFrame.src='../manga-reader/immersive.html?v=manga-image-se-1';
+      mangaLiveFrame.src='../manga-reader/immersive.html?v=manga-particles-1';
     }
     if(!mangaLiveReady)return;
     const audio=JSON.stringify(doc.scenes.map(x=>x.audio||[]));
     if(audio!==mangaLiveAudio){mangaLiveAudio=audio;mangaLiveSend('ahako-manga-edit-update',{scenes:doc.scenes});}
     if(index!==mangaLivePage){mangaLivePage=index;mangaLiveSend('ahako-manga-select',{index});}
-    mangaLiveSend('ahako-manga-text',{scene:{text:doc.scenes[index].text||'',type:doc.scenes[index].type,subText:doc.scenes[index].subText||'',presentation:doc.scenes[index].presentation,mangaTextDive:!!doc.scenes[index].mangaTextDive,mangaTextNode:doc.scenes[index].mangaTextNode,mangaTextEffect:doc.scenes[index].mangaTextEffect,mangaTextPlacement:doc.scenes[index].mangaTextPlacement||null,mangaTextLayers:doc.scenes[index].mangaTextLayers||[],mangaImageLayers:doc.scenes[index].mangaImageLayers||[]}});
+    mangaLiveSend('ahako-manga-text',{scene:{text:doc.scenes[index].text||'',type:doc.scenes[index].type,subText:doc.scenes[index].subText||'',presentation:doc.scenes[index].presentation,mangaTextDive:!!doc.scenes[index].mangaTextDive,mangaTextNode:doc.scenes[index].mangaTextNode,mangaTextEffect:doc.scenes[index].mangaTextEffect,mangaTextPlacement:doc.scenes[index].mangaTextPlacement||null,mangaTextLayers:doc.scenes[index].mangaTextLayers||[],mangaImageLayers:doc.scenes[index].mangaImageLayers||[],mangaParticles:doc.scenes[index].mangaParticles||[]}});
   }
   window.addEventListener('message',e=>{
     if(!mangaLiveFrame||e.source!==mangaLiveFrame.contentWindow||e.origin!==location.origin||mangaLiveDoc!==workingDocument)return;
@@ -8672,6 +8672,39 @@ async function makeStoreZip(entries,onProgress=null){
     field('消えるまで（秒・0でなし）',(d.after||0)/1000,0,120,.1,v=>update(q=>{if(v===0)delete q.disappear;else q.disappear={...q.disappear,after:Math.round(v*1000)};}));
     field('消える時のフェード（秒）',(d.fade||700)/1000,.1,4,.05,v=>update(q=>{q.disappear={after:2500,...q.disappear,fade:Math.round(v*1000)};}));
     card.append(desktopDetailSelect('消え方',EXIT_MOTION_OPTIONS,d.motion||'stay',v=>update(q=>{q.disappear={after:2500,fade:700,...q.disappear,motion:v};})),desktopAction('全景の演出を再生',()=>{if(!mangaLiveReady){appAlert('漫画プレビューの読み込みが終わってから操作してください。');return;}try{mangaLiveFrame?.contentWindow?.ahakoUnlockMangaAudio?.();}catch{}syncMangaLive();mangaLiveSend('ahako-manga-replay-words');}),desktopAction('演出を停止・全表示',()=>mangaLiveSend('ahako-manga-stop-words')),desktopAction('選択画像の演出をリセット',()=>update((q,t)=>{delete q.effect;delete q.effectTiming;delete q.disappear;delete t.entryDirection;})));
+    return card;
+  }
+  let mangaParticleSelection={scene:null,id:null};
+  function mangaParticlesCard(scene){
+    const card=desktopCard('全景のパーティクル');
+    const layers=Array.isArray(scene.mangaParticles)?scene.mangaParticles:[];
+    if(mangaParticleSelection.scene!==scene)mangaParticleSelection={scene,id:null};
+    const selected=layers.find(x=>x.id===mangaParticleSelection.id)||layers[0];
+    mangaParticleSelection.id=selected?.id||null;
+    const save=()=>{scheduleDraftSave(60);syncMangaLive();renderDesktopLivePanel();};
+    const change=fn=>{captureUndo('パーティクル設定を元に戻せます');fn();save();};
+    const uid=()=>globalThis.crypto?.randomUUID?.()||'particle-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='雪・桜・雨・きらめきをページ全景に重ねます。Webtoonではページが中央の開始領域に入ってから始まります。';card.append(note);
+    const list=document.createElement('select');list.setAttribute('aria-label','パーティクルレイヤー');
+    for(const [i,item] of layers.entries()){const names={snow:'雪',sakura:'桜',rain:'雨',sparkle:'きらめき'};list.add(new Option(`${i+1}　${names[item.kind]||'パーティクル'}`,item.id));}
+    if(!layers.length)list.add(new Option('パーティクルなし',''));
+    list.value=selected?.id||'';list.onchange=()=>{mangaParticleSelection.id=list.value;renderDesktopLivePanel();};card.append(list);
+    const make=(kind='snow')=>({id:uid(),kind,count:kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,size:100,speed:100,opacity:55,drift:kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,delay:0,front:false});
+    card.append(desktopAction('＋ パーティクルを追加',()=>{if(layers.length>=8){appAlert('パーティクルは1ページ8個までです。');return;}change(()=>{const item=make('snow');scene.mangaParticles=[...layers,item];mangaParticleSelection.id=item.id;});}));
+    if(!selected)return card;
+    const field=(label,value,min,max,step,fn)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.value=value;input.min=min;input.max=max;input.step=step;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))fn(Math.max(min,Math.min(max,Number(input.value))));};wrap.append(cap,input);card.append(wrap);};
+    card.append(desktopDetailSelect('種類',[['snow','雪'],['sakura','桜'],['rain','雨'],['sparkle','きらめき']],selected.kind||'snow',v=>change(()=>{selected.kind=v;if(v==='rain'&&selected.drift==null)selected.drift=-35;})));
+    field('密度（個）',selected.count??38,4,260,1,v=>change(()=>{selected.count=v;}));
+    field('大きさ（%）',selected.size??100,20,300,1,v=>change(()=>{selected.size=v;}));
+    field('速さ（%）',selected.speed??100,20,300,1,v=>change(()=>{selected.speed=v;}));
+    field('透明度（%）',selected.opacity??55,0,100,1,v=>change(()=>{selected.opacity=v;}));
+    field('流れ・風（%）',selected.drift??0,-100,100,1,v=>change(()=>{selected.drift=v;}));
+    field('開始遅延（秒）',(selected.delay||0)/1000,0,30,.1,v=>change(()=>{selected.delay=Math.round(v*1000);}));
+    card.append(desktopDetailSelect('重なり順',[['back','原稿の後ろ'],['front','原稿の前']],selected.front?'front':'back',v=>change(()=>{selected.front=v==='front';})));
+    const reorder=delta=>{const i=layers.indexOf(selected),j=i+delta;if(j<0||j>=layers.length)return;change(()=>{[layers[i],layers[j]]=[layers[j],layers[i]];});};
+    const back=desktopAction('背面へ（粒子内）',()=>reorder(-1)),front=desktopAction('前面へ（粒子内）',()=>reorder(1));back.disabled=layers[0]===selected;front.disabled=layers.at(-1)===selected;
+    card.append(desktopAction('パーティクルを複製',()=>{if(layers.length>=8){appAlert('パーティクルは1ページ8個までです。');return;}change(()=>{const item=clone(selected);item.id=uid();scene.mangaParticles=[...layers,item];mangaParticleSelection.id=item.id;});}),back,front,desktopAction('パーティクルを削除',()=>change(()=>{scene.mangaParticles=layers.filter(x=>x!==selected);mangaParticleSelection.id=null;})));
+    card.append(desktopAction('全景の演出を再生',()=>{if(!mangaLiveReady){appAlert('漫画プレビューの読み込みが終わってから操作してください。');return;}syncMangaLive();mangaLiveSend('ahako-manga-replay-words');}),desktopAction('演出を停止・全表示',()=>mangaLiveSend('ahako-manga-stop-words')));
     return card;
   }
   function mangaWordShapeCard(scene){
@@ -19107,7 +19140,7 @@ function openDesktopTextDetail(){
     tabShell.append(tabRail,tabStage);
     desktopLivePanelBody.innerHTML='';
     desktopLivePanelBody.append(tabShell);
-    if(mangaActive()){panes.image.replaceChildren(mangaImagesCard(scene));panes.effect.replaceChildren(mangaWordEffectsCard(scene));panes.text.prepend(mangaWordShapeCard(scene));panes.frequent.prepend(mangaEditCard(index));panes.body.prepend(mangaLayersCard(scene),mangaTimingCard(scene,index,'text'));panes.audio.prepend(mangaTimingCard(scene,index,'bgm'),mangaTimingCard(scene,index,'oneshot'));}
+    if(mangaActive()){panes.image.replaceChildren(mangaImagesCard(scene),mangaParticlesCard(scene));panes.effect.replaceChildren(mangaWordEffectsCard(scene));panes.text.prepend(mangaWordShapeCard(scene));panes.frequent.prepend(mangaEditCard(index));panes.body.prepend(mangaLayersCard(scene),mangaTimingCard(scene,index,'text'));panes.audio.prepend(mangaTimingCard(scene,index,'bgm'),mangaTimingCard(scene,index,'oneshot'));}
     // Connect only after the panel is in the document; getElementById cannot find detached panes.
     window.AhakoRpgEditor?.connect(()=>workingDocument,()=>selectedSceneIndex,()=>scheduleDraftSave(40),()=>captureUndo('コマンドカードの変更を元に戻せます'));
     activate(activeTab);

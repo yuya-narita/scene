@@ -1,5 +1,5 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-image-se-1';
-import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-image-se-1';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-particles-1';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-particles-1';
 import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -32,6 +32,7 @@ function isPlacementTarget(node){return Boolean(editorPreview&&placementMode&&no
 function layoutWords(layer,scene,screen,page,inside=false,selected=false){
   const entries=new Map(mangaWordEntries(scene).map(entry=>[entry.id,entry.scene]));
   for(const word of layer.children){
+    if(!word.classList?.contains('manga-word'))continue;
     const item=entries.get(word.dataset.wordId);
     word.classList.toggle('is-placement-selected',Boolean(selected&&placementMode&&word.dataset.wordId===placementWord));
     if(placementDrag?.layer!==word)positionText(word,item?.mangaTextPlacement,{screen,page,inside});
