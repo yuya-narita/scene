@@ -1291,6 +1291,18 @@ async function buildStoredZip(files){
     for(const[k,v]of Object.entries(value))out[k]=rewriteAssets(v,map,k);
     return out;
   }
+  function validateMangaPackage(doc,files){
+    const manga=doc?.extensions?.ahakoManga;if(!manga)return;
+    if(!Array.isArray(manga.project?.pages)||!Array.isArray(doc.scenes)||manga.project.pages.length!==doc.scenes.length)throw Error('漫画ページとSceneの数が一致しません。');
+    const missing=new Set();
+    const check=src=>{if(typeof src!=='string')return;const path=norm(src);if(/^assets\//i.test(path)&&!files.has(path))missing.add(path);};
+    Object.values(manga.resources||{}).forEach(check);
+    for(const scene of doc.scenes){
+      for(const item of scene?.mangaImageLayers||[]){check(item?.mangaImage?.src);check(item?.mangaSE?.src);}
+      for(const item of scene?.mangaParticles||[])check(item?.image?.src);
+    }
+    if(missing.size)throw Error('漫画の素材が不足しています: '+[...missing].slice(0,5).join(', '));
+  }
   async function openScene(file,{sourceMode='file',sourceKey='',syncPublicAppearance=false}={}){
     if(!file)return;
     currentSourceMode=sourceMode;
@@ -1308,6 +1320,7 @@ async function buildStoredZip(files){
       if(manifest.package!=='scene-package')throw new Error(`未対応 package: ${manifest.package||'(なし)'}`);
       if(String(manifest.packageVersion||'')!=='1.0')throw new Error(`未対応 Scene Package version: ${manifest.packageVersion||'(なし)'}`);
       let raw=jsonFile(files,manifest.entry||'scene.json');
+      validateMangaPackage(raw,files);
       // V167: MY COPY stores the Master workId, while /work/:id expects the
       // publicationId. V166 queried /work/<masterWorkId>, so the visual sync was
       // silently skipped (404) and old copies could render the whole Player chrome

@@ -2368,7 +2368,7 @@ let ahakoYoutubeSession541a = null;
     if(assetsByPath.has(path))return assetsByPath.get(path);
     const bytes=entries.get(path);
     if(!bytes)return null;
-    const blob=new Blob([bytes],{type:guessMime(name)});
+    const blob=new Blob([bytes],{type:guessMime(path)==='application/octet-stream'?guessMime(name):guessMime(path)});
     const url=URL.createObjectURL(blob);
     registerAsset(url,blob,name);
     assetsByPath.set(path,url);
@@ -5663,10 +5663,10 @@ async function makeStoreZip(entries,onProgress=null){
         const project=parseImmersive(JSON.stringify(manga.project));
         const ids=new Set([...immersiveAssetIds(project),...project.pages.map(p=>p.pageImage).filter(Boolean)]);
         if([...ids].some(id=>!entries.has(manga.resources?.[id])))throw Error('漫画の素材が不足しています');
-        if(doc.scenes.length!==project.pages.length){
-          doc.scenes=project.pages.map((p,i)=>({id:'page-'+(i+1),type:'text',text:'',
-            presentation:{display:'solo',background:{src:manga.resources[p.pageImage]||doc.scenes[i]?.presentation?.background?.src||doc.cover?.src,fit:'contain'}}}));
-        }
+        if(doc.scenes.length!==project.pages.length)throw Error('漫画ページとSceneの数が一致しません。設定の消失を防ぐため読み込みを中止しました。');
+        const missing=[];
+        walkAssetRefs(doc,ref=>{const path=String(ref.src||'').replace(/^\.\//,'');if(/^assets\//i.test(path)&&!entries.has(path))missing.push(path);});
+        if(missing.length)throw Error('漫画の素材が不足しています: '+[...new Set(missing)].slice(0,5).join(', '));
       }
       if(manifest){
         doc.metadata ||= {};
