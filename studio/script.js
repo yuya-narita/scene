@@ -5124,6 +5124,7 @@ async function makeStoreZip(entries,onProgress=null){
       });
 
       for(const item of scene?.mangaImageLayers||[]){const a=item?.mangaImage;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});const se=item?.mangaSE;if(se?.src)callback({kind:'se',sceneIndex,holder:se,key:'src',src:se.src,fileName:se._editorFileName||''});}
+      for(const item of scene?.mangaParticles||[]){const a=item?.image;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});}
       const sceneImage=scene?.presentation?.image;
       if(sceneImage?.src)callback({kind:'sceneImage',sceneIndex,holder:sceneImage,key:'src',src:sceneImage.src,fileName:sceneImage._editorFileName||''});
       if(sceneImage?.cover?.src)callback({kind:'sceneImageCover',sceneIndex,holder:sceneImage.cover,key:'src',src:sceneImage.cover.src,fileName:sceneImage.cover._editorFileName||''});
@@ -8425,7 +8426,7 @@ async function makeStoreZip(entries,onProgress=null){
     disposeMangaLive();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openPacker,applyMangaPages}=await import('./manga-workspace.mjs?v=manga-particles-2');
+      const {openPacker,applyMangaPages}=await import('./manga-workspace.mjs?v=manga-particles-3');
       if(doc!==workingDocument)return;
       openPacker(doc,async(items,cover,direction)=>{
         if(doc!==workingDocument)throw Error('作品が切り替わりました。');
@@ -8442,7 +8443,7 @@ async function makeStoreZip(entries,onProgress=null){
     disposeMangaLive();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-particles-2');
+      const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-particles-3');
       if(doc!==workingDocument)return;
       openMangaEditor(doc,index,{
         select(i){selectedSceneIndex=i;},
@@ -8461,7 +8462,7 @@ async function makeStoreZip(entries,onProgress=null){
     disposeMangaLive();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openReaderPreview}=await import('./manga-workspace.mjs?v=manga-particles-2');
+      const {openReaderPreview}=await import('./manga-workspace.mjs?v=manga-particles-3');
       const doc=sceneDocumentForExport();
       await openReaderPreview(async()=>{const {blob}=await buildScenePackage(doc);return new File([blob],'preview.scene',{type:'application/zip'});});
     }catch(error){console.error(error);appAlert(String(error?.message||error));}
@@ -8487,7 +8488,7 @@ async function makeStoreZip(entries,onProgress=null){
     if(!mangaLiveFrame){
       player?._stopAllAudio?.(true);
       mangaLiveDoc=doc;mangaLiveProject=key;mangaLiveFrame=document.createElement('iframe');mangaLiveFrame.className='manga-inline-preview';mangaLiveFrame.title='漫画ライブプレビュー';mangaLiveFrame.allow='autoplay; fullscreen';playerHost.append(mangaLiveFrame);
-      mangaLiveFrame.src='../manga-reader/immersive.html?v=manga-particles-2';
+      mangaLiveFrame.src='../manga-reader/immersive.html?v=manga-particles-3';
     }
     if(!mangaLiveReady)return;
     const audio=JSON.stringify(doc.scenes.map(x=>x.audio||[]));
@@ -8684,22 +8685,42 @@ async function makeStoreZip(entries,onProgress=null){
     const save=()=>{scheduleDraftSave(60);syncMangaLive();renderDesktopLivePanel();};
     const change=fn=>{captureUndo('パーティクル設定を元に戻せます');fn();save();};
     const uid=()=>globalThis.crypto?.randomUUID?.()||'particle-'+Date.now()+'-'+Math.random().toString(36).slice(2);
-    const note=document.createElement('p');note.className='manga-live-note';note.textContent='雪・桜・雨・きらめきをページ全景に重ねます。Webtoonではページが中央の開始領域に入ってから始まります。';card.append(note);
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='雪・桜・雨・きらめき・独自画像をページ全景に重ねます。Webtoonではページが中央の開始領域に入ってから始まります。';card.append(note);
     const list=document.createElement('select');list.setAttribute('aria-label','パーティクルレイヤー');
-    for(const [i,item] of layers.entries()){const names={snow:'雪',sakura:'桜',rain:'雨',sparkle:'きらめき'};list.add(new Option(`${i+1}　${names[item.kind]||'パーティクル'}`,item.id));}
+    for(const [i,item] of layers.entries()){const names={snow:'雪',sakura:'桜',rain:'雨',sparkle:'きらめき',custom:'独自画像'};list.add(new Option(`${i+1}　${names[item.kind]||'パーティクル'}`,item.id));}
     if(!layers.length)list.add(new Option('パーティクルなし',''));
     list.value=selected?.id||'';list.onchange=()=>{mangaParticleSelection.id=list.value;renderDesktopLivePanel();};card.append(list);
     const make=(kind='snow')=>({id:uid(),kind,count:kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,size:100,speed:100,opacity:55,drift:kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,delay:0,front:false});
     card.append(desktopAction('＋ パーティクルを追加',()=>{if(layers.length>=8){appAlert('パーティクルは1ページ8個までです。');return;}change(()=>{const item=make('snow');scene.mangaParticles=[...layers,item];mangaParticleSelection.id=item.id;});}));
     if(!selected)return card;
     const field=(label,value,min,max,step,fn)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.value=value;input.min=min;input.max=max;input.step=step;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))fn(Math.max(min,Math.min(max,Number(input.value))));};wrap.append(cap,input);card.append(wrap);};
-    card.append(desktopDetailSelect('種類',[['snow','雪'],['sakura','桜'],['rain','雨'],['sparkle','きらめき']],selected.kind||'snow',v=>change(()=>{selected.kind=v;if(v==='rain'&&selected.drift==null)selected.drift=-35;})));
+    card.append(desktopDetailSelect('種類',[['snow','雪'],['sakura','桜'],['rain','雨'],['sparkle','きらめき'],['custom','独自画像']],selected.kind||'snow',v=>change(()=>{selected.kind=v;if(v==='rain'&&selected.drift==null)selected.drift=-35;})));
+    if(selected.kind==='custom'){
+      const preview=document.createElement('img');preview.alt='粒子素材';Object.assign(preview.style,{maxWidth:'100%',maxHeight:'100px',objectFit:'contain'});if(selected.image?.src){preview.src=selected.image.src;card.append(preview);}
+      card.append(desktopAction(selected.image?.src?'粒子画像を変更':'粒子画像を選択',()=>{
+        const doc=workingDocument,input=document.createElement('input');input.type='file';input.accept='image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg';
+        input.onchange=async()=>{const file=input.files?.[0];if(!file)return;let src='';try{
+          if(file.size>5*1024*1024)throw Error('画像は5MB以下にしてください。');
+          const snap=await snapshotPickedFile(file),head=new Uint8Array(await snap.blob.slice(0,12).arrayBuffer());
+          const png=head.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>head[i]===v),jpeg=head[0]===255&&head[1]===216&&head[2]===255,webp=head.length>=12&&String.fromCharCode(...head.slice(0,4))==='RIFF'&&String.fromCharCode(...head.slice(8,12))==='WEBP';
+          const ext=png?'png':jpeg?'jpg':webp?'webp':'';if(!ext)throw Error('PNG・WebP・JPEGを選択してください。');
+          snap.blob=new Blob([snap.blob],{type:jpeg?'image/jpeg':'image/'+ext});snap.name=snap.name.replace(/\.[^.]+$/,'')+'.'+ext;
+          src=URL.createObjectURL(snap.blob);const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('画像を読み込めません。'));img.src=src;});
+          if(img.naturalWidth*img.naturalHeight>4000000)throw Error('粒子画像は400万画素以下にしてください。');
+          if(doc!==workingDocument||doc.scenes[mangaPageIndex()]!==scene||!scene.mangaParticles?.includes(selected)){URL.revokeObjectURL(src);return;}
+          change(()=>{registerAsset(src,snap.blob,snap.name);selected.image={src,_editorFileName:snap.name};});src='';
+        }catch(e){if(src)URL.revokeObjectURL(src);appAlert(String(e?.message||e));}};input.click();
+      }));
+      if(selected.image?.src)card.append(desktopAction('粒子画像を外す',()=>change(()=>delete selected.image)));
+      card.append(desktopDetailSelect('粒子の回転',[['on','ランダム回転'],['off','回転なし']],selected.rotation===false?'off':'on',v=>change(()=>{selected.rotation=v==='on';})));
+    }
     field('密度（個）',selected.count??38,4,260,1,v=>change(()=>{selected.count=v;}));
     field('大きさ（%）',selected.size??100,20,300,1,v=>change(()=>{selected.size=v;}));
     field('速さ（%）',selected.speed??100,20,300,1,v=>change(()=>{selected.speed=v;}));
     field('透明度（%）',selected.opacity??55,0,100,1,v=>change(()=>{selected.opacity=v;}));
     field('流れ・風（%）',selected.drift??0,-100,100,1,v=>change(()=>{selected.drift=v;}));
     field('開始遅延（秒）',(selected.delay||0)/1000,0,30,.1,v=>change(()=>{selected.delay=Math.round(v*1000);}));
+    field('再生時間（秒・0で無制限）',(selected.duration||0)/1000,0,120,.1,v=>change(()=>{selected.duration=Math.round(v*1000);}));
     card.append(desktopDetailSelect('重なり順',[['back','原稿の後ろ'],['front','原稿の前']],selected.front?'front':'back',v=>change(()=>{selected.front=v==='front';})));
     const reorder=delta=>{const i=layers.indexOf(selected),j=i+delta;if(j<0||j>=layers.length)return;change(()=>{[layers[i],layers[j]]=[layers[j],layers[i]];});};
     const back=desktopAction('背面へ（粒子内）',()=>reorder(-1)),front=desktopAction('前面へ（粒子内）',()=>reorder(1));back.disabled=layers[0]===selected;front.disabled=layers.at(-1)===selected;
@@ -8799,7 +8820,7 @@ async function makeStoreZip(entries,onProgress=null){
   }
   $('#newMangaButton').onclick=async()=>{
     closeEasyMenu();
-    const {openPacker}=await import('./manga-workspace.mjs?v=manga-particles-2');
+    const {openPacker}=await import('./manga-workspace.mjs?v=manga-particles-3');
     openPacker(null,file=>importScenePackage(file));
   };
   $('#mangaEditButton').onclick=()=>openPlayer({from:'easy',startAt:selectedSceneIndex});
