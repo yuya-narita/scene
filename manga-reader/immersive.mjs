@@ -1,5 +1,5 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-image-layers-1';
-import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-image-layers-1';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-image-se-1';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-image-se-1';
 import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -495,6 +495,7 @@ function changePage(index,focus=true,scroll=true){
   if(!project.pages[index])return;
   setPlacementMode(null,false);
   resetZoom();
+  if(editorPreview&&index!==pageIndex){fx.stopLinkedSE();if(webtoon)for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));}
   pageIndex=index;if(bodyVisible)fx.page(index);el('swipeGuide').hidden=true;
   send('ahako-manga-position',{index});
   page=project.pages[index];
@@ -530,8 +531,8 @@ window.addEventListener('message',event=>{
   if(event.data?.kind==='ahako-manga-hidden'){resetZoom();fx.hide();bodyVisible=false;if(webtoon)updateWebtoonWords();return;}
   if(event.data?.kind==='ahako-manga-ending'){bodyVisible=false;fx.end(event.data.commands||[]);if(webtoon)updateWebtoonWords();return;}
   if(event.data?.kind==='ahako-manga-text'){fx.words(event.data.scene);if(webtoon){Object.assign(webtoonScenes[pageIndex]||{},event.data.scene);updateWebtoonWords();}positionCurrentWords();return;}
-  if(event.data?.kind==='ahako-manga-replay-words'&&editorPreview){setPlacementMode(null);if(active)goPage(0,false);if(webtoon){const row=webtoonRows[pageIndex];if(row)playMangaWords(row.querySelector('.webtoon-words'),webtoonScenes[pageIndex]);}else fx.replayWords();return;}
-  if(event.data?.kind==='ahako-manga-stop-words'&&editorPreview){fx.stopWords();if(webtoon)for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));return;}
+  if(event.data?.kind==='ahako-manga-replay-words'&&editorPreview){fx.unlock();fx.stopLinkedSE();setPlacementMode(null);if(active)goPage(0,false);if(webtoon){const row=webtoonRows[pageIndex];if(row)playMangaWords(row.querySelector('.webtoon-words'),webtoonScenes[pageIndex]);}else fx.replayWords();return;}
+  if(event.data?.kind==='ahako-manga-stop-words'&&editorPreview){fx.stopLinkedSE();fx.stopWords();if(webtoon)for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));return;}
   if(event.data?.kind==='ahako-manga-placement-mode'&&editorPreview){setPlacementMode(event.data.mode,event.data.seek,event.data.wordId);return;}
   if(event.data?.kind==='ahako-manga-edit-update'){fx.update(event.data.scenes);if(webtoon){webtoonScenes=event.data.scenes||[];updateWebtoonWords();}positionCurrentWords();return;}
   if(event.data?.kind==='ahako-manga-audition'){fx.audition(event.data.cmd);return;}
@@ -655,7 +656,7 @@ async function start(event){
     project=parseImmersive(JSON.stringify(event.data.project));
     fx.load(event.data.scenes);
     editorPreview=event.data.editorPreview===true;fx.setEditorPreview(editorPreview);
-    webtoon=project.readingDirection==='webtoon';
+    webtoon=project.readingDirection==='webtoon';fx.setWebtoonMode(webtoon);
     vertical=webtoon||project.readingDirection==='vertical';
     stage.classList.toggle('vertical-reading',vertical&&!webtoon);stage.classList.toggle('webtoon-reading',webtoon);
     forward=vertical||project.readingDirection==='ltr'?-1:1;
@@ -699,6 +700,7 @@ document.addEventListener('pointerup',()=>fx.unlock(),{capture:true});
 document.addEventListener('touchend',()=>fx.unlock(),{capture:true,passive:true});
 document.addEventListener('keydown',()=>fx.unlock(),{capture:true});
 
+window.ahakoUnlockMangaAudio=()=>fx.unlock();
 window.ahakoStopMangaAudio=()=>fx.hide();
 window.ahakoHoldMangaAudio=commands=>{bodyVisible=false;fx.end(commands||[]);};
 window.addEventListener('pagehide',()=>fx.hide());

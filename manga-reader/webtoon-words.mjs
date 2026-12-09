@@ -1,4 +1,4 @@
-import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord} from './page-effects.mjs?v=manga-image-layers-1';
+import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord} from './page-effects.mjs?v=manga-image-se-1';
 
 // All measurements use the stable placement wrapper, never the animated ink.
 // The stage clips the zoomed scroller; intersect both and the page itself.
@@ -64,8 +64,9 @@ export function suspendWebtoonWords(layer){
 }
 export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false,viewport=clip){
   let visit=visits.get(layer);
-  if(!reading||reduced||layer.hidden){reset(layer,visit);return;}
+  if(!reading||layer.hidden){reset(layer,visit);return;}
   visit=prepare(layer,scene);
+  if(reduced)for(const word of visit.nodes)word.classList.remove(pendingClass);
   if(!clip){
     if(visit.inView){reset(layer,visit);prepare(layer,scene);}
     return;
@@ -79,6 +80,6 @@ export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false,viewpo
     const now=performance.now();visit.started.set(word,now);
     word.classList.remove(pendingClass);
     playMangaWords(layer,scene,word);
-    scheduleGlobal(layer,visit,s.presentation?.disappear,now);
+    if(!reduced)scheduleGlobal(layer,visit,s.presentation?.disappear,now);
   }
 }

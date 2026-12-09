@@ -5123,7 +5123,7 @@ async function makeStoreZip(entries,onProgress=null){
         fileName:webSNS._editorFileName||''
       });
 
-      for(const item of scene?.mangaImageLayers||[]){const a=item?.mangaImage;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});}
+      for(const item of scene?.mangaImageLayers||[]){const a=item?.mangaImage;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});const se=item?.mangaSE;if(se?.src)callback({kind:'se',sceneIndex,holder:se,key:'src',src:se.src,fileName:se._editorFileName||''});}
       const sceneImage=scene?.presentation?.image;
       if(sceneImage?.src)callback({kind:'sceneImage',sceneIndex,holder:sceneImage,key:'src',src:sceneImage.src,fileName:sceneImage._editorFileName||''});
       if(sceneImage?.cover?.src)callback({kind:'sceneImageCover',sceneIndex,holder:sceneImage.cover,key:'src',src:sceneImage.cover.src,fileName:sceneImage.cover._editorFileName||''});
@@ -8425,7 +8425,7 @@ async function makeStoreZip(entries,onProgress=null){
     disposeMangaLive();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openPacker,applyMangaPages}=await import('./manga-workspace.mjs?v=manga-image-layers-2');
+      const {openPacker,applyMangaPages}=await import('./manga-workspace.mjs?v=manga-image-se-1');
       if(doc!==workingDocument)return;
       openPacker(doc,async(items,cover,direction)=>{
         if(doc!==workingDocument)throw Error('作品が切り替わりました。');
@@ -8442,7 +8442,7 @@ async function makeStoreZip(entries,onProgress=null){
     disposeMangaLive();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-image-layers-2');
+      const {openMangaEditor}=await import('./manga-workspace.mjs?v=manga-image-se-1');
       if(doc!==workingDocument)return;
       openMangaEditor(doc,index,{
         select(i){selectedSceneIndex=i;},
@@ -8461,7 +8461,7 @@ async function makeStoreZip(entries,onProgress=null){
     disposeMangaLive();
     player?.stopAuto?.();player?._stopAllAudio?.(true);
     try{
-      const {openReaderPreview}=await import('./manga-workspace.mjs?v=manga-image-layers-2');
+      const {openReaderPreview}=await import('./manga-workspace.mjs?v=manga-image-se-1');
       const doc=sceneDocumentForExport();
       await openReaderPreview(async()=>{const {blob}=await buildScenePackage(doc);return new File([blob],'preview.scene',{type:'application/zip'});});
     }catch(error){console.error(error);appAlert(String(error?.message||error));}
@@ -8487,7 +8487,7 @@ async function makeStoreZip(entries,onProgress=null){
     if(!mangaLiveFrame){
       player?._stopAllAudio?.(true);
       mangaLiveDoc=doc;mangaLiveProject=key;mangaLiveFrame=document.createElement('iframe');mangaLiveFrame.className='manga-inline-preview';mangaLiveFrame.title='漫画ライブプレビュー';mangaLiveFrame.allow='autoplay; fullscreen';playerHost.append(mangaLiveFrame);
-      mangaLiveFrame.src='../manga-reader/immersive.html?v=manga-image-layers-2';
+      mangaLiveFrame.src='../manga-reader/immersive.html?v=manga-image-se-1';
     }
     if(!mangaLiveReady)return;
     const audio=JSON.stringify(doc.scenes.map(x=>x.audio||[]));
@@ -8651,6 +8651,19 @@ async function makeStoreZip(entries,onProgress=null){
     const reorder=delta=>{const i=layers.indexOf(selected),j=i+delta;if(j<0||j>=layers.length)return;stop();change(()=>{[layers[i],layers[j]]=[layers[j],layers[i]];});};
     const back=desktopAction('背面へ（画像内）',()=>reorder(-1)),front=desktopAction('前面へ（画像内）',()=>reorder(1));back.disabled=layers[0]===selected;front.disabled=layers.at(-1)===selected;
     card.append(desktopAction('画像を複製',()=>{if(layers.length>=30){appAlert('画像は1ページ30個までです。');return;}stop();change(()=>{const item=clone(selected);item.id=uid();item.mangaTextPlacement={...place,x:Math.min(1,place.x+.04),y:Math.min(1,place.y+.04)};scene.mangaImageLayers=[...layers,item];mangaImageSelection.id=item.id;});}),back,front,desktopAction('画像を削除',()=>{stop();change(()=>{scene.mangaImageLayers=layers.filter(x=>x!==selected);mangaImageSelection.id=null;});}));
+    const seHeading=document.createElement('h4');seHeading.textContent='画像と同期するSE';card.append(seHeading);
+    const seNote=document.createElement('p');seNote.className='manga-live-note';seNote.textContent=selected.mangaSE?.src?(selected.mangaSE._editorFileName||'音源設定済み'):'音源なし';card.append(seNote);
+    const seHelp=document.createElement('p');seHelp.className='manga-live-note';seHelp.textContent='画像の出現開始と同時に1回再生します。開始遅延は画像と共通です。Webtoonでは画像が中央の開始領域に入ってから計測します。';card.append(seHelp);
+    const pickSE=()=>{const input=document.createElement('input');input.type='file';input.accept='audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac';input.onchange=async()=>{
+      const file=input.files?.[0],doc=workingDocument;if(!file)return;
+      if(file.size>10*1024*1024){appAlert('同期SEは10MB以下にしてください。');return;}
+      if(!/^audio\//i.test(file.type||'')&&!/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(file.name)){appAlert('音声ファイルを選択してください。');return;}
+      try{const snap=await snapshotPickedFile(file);if(doc!==workingDocument||doc.scenes[mangaPageIndex()]!==scene||!scene.mangaImageLayers?.includes(selected))return;
+        const src=URL.createObjectURL(snap.blob);stop();change(()=>{registerAsset(src,snap.blob,snap.name);selected.mangaSE={src,_editorFileName:snap.name,volume:selected.mangaSE?.volume??1};});
+      }catch(e){console.warn(e);appAlert('音源を読み込めませんでした。');}
+    };input.click();};
+    card.append(desktopAction(selected.mangaSE?.src?'同期SEを変更':'同期SEを追加',pickSE));
+    if(selected.mangaSE?.src){field('同期SEの音量 (%)',(selected.mangaSE.volume??1)*100,0,100,1,v=>change(()=>{selected.mangaSE.volume=v/100;}));card.append(desktopAction('同期SEを外す',()=>{stop();change(()=>delete selected.mangaSE);}));}
     const heading=document.createElement('h4');heading.textContent='選択画像の演出';card.append(heading);
     const options=[['none',t('effect.none')],['auto',t('effect.auto')],['fade',t('effect.fade')],['pop',t('effect.pop')],['blur',t('effect.blur')],['whisper',t('effect.whisper')],['loud',t('effect.loud')],['pulse',t('effect.pulse')],['shake',t('effect.shake')],['tilt',t('effect.tilt')],['slow',t('effect.slow')],['slam',t('effect.slam')],['burst',t('effect.burst')],['glitchHit',t('effect.glitchHit')],['glitchHitRight',t('effect.glitchHitRight')],['rush',t('effect.rush')],['impact','衝撃（ドン）'],['scream','絶叫'],['stretch','伸びる'],['murmur','ざわつく'],['flash','閃光'],['break','破壊'],['bounce','跳ねる']];
     card.append(desktopDetailSelect('出かた',options,p.effect||'none',v=>update(q=>q.effect=v)),desktopDetailSelect('出現方向',TEXT_ENTRY_DIRECTION_OPTIONS,t0.entryDirection||'auto',v=>update((q,t)=>t.entryDirection=v)));
@@ -8658,7 +8671,7 @@ async function makeStoreZip(entries,onProgress=null){
     field('開始遅延（秒）',timing.delay??0,0,30,.1,v=>update(q=>{q.effectTiming ||= {};q.effectTiming.delay=v;}));
     field('消えるまで（秒・0でなし）',(d.after||0)/1000,0,120,.1,v=>update(q=>{if(v===0)delete q.disappear;else q.disappear={...q.disappear,after:Math.round(v*1000)};}));
     field('消える時のフェード（秒）',(d.fade||700)/1000,.1,4,.05,v=>update(q=>{q.disappear={after:2500,...q.disappear,fade:Math.round(v*1000)};}));
-    card.append(desktopDetailSelect('消え方',EXIT_MOTION_OPTIONS,d.motion||'stay',v=>update(q=>{q.disappear={after:2500,fade:700,...q.disappear,motion:v};})),desktopAction('全景の演出を再生',()=>{if(!mangaLiveReady){appAlert('漫画プレビューの読み込みが終わってから操作してください。');return;}syncMangaLive();mangaLiveSend('ahako-manga-replay-words');}),desktopAction('演出を停止・全表示',()=>mangaLiveSend('ahako-manga-stop-words')),desktopAction('選択画像の演出をリセット',()=>update((q,t)=>{delete q.effect;delete q.effectTiming;delete q.disappear;delete t.entryDirection;})));
+    card.append(desktopDetailSelect('消え方',EXIT_MOTION_OPTIONS,d.motion||'stay',v=>update(q=>{q.disappear={after:2500,fade:700,...q.disappear,motion:v};})),desktopAction('全景の演出を再生',()=>{if(!mangaLiveReady){appAlert('漫画プレビューの読み込みが終わってから操作してください。');return;}try{mangaLiveFrame?.contentWindow?.ahakoUnlockMangaAudio?.();}catch{}syncMangaLive();mangaLiveSend('ahako-manga-replay-words');}),desktopAction('演出を停止・全表示',()=>mangaLiveSend('ahako-manga-stop-words')),desktopAction('選択画像の演出をリセット',()=>update((q,t)=>{delete q.effect;delete q.effectTiming;delete q.disappear;delete t.entryDirection;})));
     return card;
   }
   function mangaWordShapeCard(scene){
@@ -8740,7 +8753,7 @@ async function makeStoreZip(entries,onProgress=null){
     field('消えるまで（秒・0でなし）',(d.after||0)/1000,0,12,.1,(q,v)=>{if(v<=0)delete q.disappear;else q.disappear={...(q.disappear||{}),after:Math.round(v*1000)};});
     field('消える時のフェード（秒）',(d.fade||700)/1000,.1,4,.05,(q,v)=>{q.disappear={after:2500,...(q.disappear||{}),fade:Math.round(v*1000)};});
     card.append(desktopDetailSelect('消え方',EXIT_MOTION_OPTIONS,d.motion||'stay',v=>change(q=>{q.disappear={after:2500,fade:700,...(q.disappear||{}),motion:v};})),desktopDetailSelect('消える対象',[['scene','選択レイヤーだけ'],['visible','このページの全レイヤー']],d.scope==='visible'?'visible':'scene',v=>change(q=>{q.disappear={after:2500,fade:700,...(q.disappear||{}),scope:v};})));
-    card.append(desktopAction('全景の演出を再生',()=>{if(!mangaLiveReady){appAlert('漫画プレビューの読み込みが終わってから操作してください。');return;}syncMangaLive();mangaLiveSend('ahako-manga-replay-words');}),desktopAction('演出を停止・全表示',()=>mangaLiveSend('ahako-manga-stop-words')),desktopAction('選択レイヤーの演出をリセット',()=>change(q=>{delete q.effect;delete q.effectTiming;delete q.typing;delete q.disappear;if(q.text){delete q.text.entryDirection;delete q.text.flip;}if(q.frame)delete q.frame.motion;})));
+    card.append(desktopAction('全景の演出を再生',()=>{if(!mangaLiveReady){appAlert('漫画プレビューの読み込みが終わってから操作してください。');return;}try{mangaLiveFrame?.contentWindow?.ahakoUnlockMangaAudio?.();}catch{}syncMangaLive();mangaLiveSend('ahako-manga-replay-words');}),desktopAction('演出を停止・全表示',()=>mangaLiveSend('ahako-manga-stop-words')),desktopAction('選択レイヤーの演出をリセット',()=>change(q=>{delete q.effect;delete q.effectTiming;delete q.typing;delete q.disappear;if(q.text){delete q.text.entryDirection;delete q.text.flip;}if(q.frame)delete q.frame.motion;})));
     return card;
   }
   function mangaEditCard(index){
@@ -8753,7 +8766,7 @@ async function makeStoreZip(entries,onProgress=null){
   }
   $('#newMangaButton').onclick=async()=>{
     closeEasyMenu();
-    const {openPacker}=await import('./manga-workspace.mjs?v=manga-image-layers-2');
+    const {openPacker}=await import('./manga-workspace.mjs?v=manga-image-se-1');
     openPacker(null,file=>importScenePackage(file));
   };
   $('#mangaEditButton').onclick=()=>openPlayer({from:'easy',startAt:selectedSceneIndex});
