@@ -127,7 +127,7 @@ function imageSource(value){
       (url.origin==='https://scene-studio-api.a-hako.workers.dev'&&/^\/asset\/[a-z0-9_-]+\.(?:png|webp|jpe?g)$/i.test(url.pathname)))?url.href:'';
   }catch{return '';}
 }
-function renderMangaImage(layer,scene){
+function renderMangaImage(layer,scene,resident=true){
   const a=scene.mangaImage,t=scene.presentation?.text||{};
   const width=shapeNumber(a.width,100,4,720),ratio=shapeNumber(a.ratio,1,.001,1000);
   layer.classList.add('manga-word-v4','manga-image-layer');
@@ -137,10 +137,22 @@ function renderMangaImage(layer,scene){
   layer.style.setProperty('--manga-word-shape',`scale(${shapeNumber(shape.scaleX,100,25,250)/100},${shapeNumber(shape.scaleY,100,25,250)/100})`);
   const shell=document.createElement('div'),motion=document.createElement('div'),ink=document.createElement('div'),img=document.createElement('img');
   shell.className='manga-word-shell';motion.className='manga-word-motion';ink.className='manga-word-ink';
-  img.alt='';img.draggable=false;img.decoding='async';const src=imageSource(a.src);if(src)img.src=src;
+  img.alt='';img.draggable=false;img.decoding='async';img._mangaImageSource=imageSource(a.src);if(resident&&img._mangaImageSource)img.src=img._mangaImageSource;
   if(['horizontal','vertical','both'].includes(t.flip))img.style.scale=t.flip==='horizontal'?'-1 1':t.flip==='vertical'?'1 -1':'-1 -1';
-  img.addEventListener('error',()=>{img.style.visibility='hidden';});
+  img.addEventListener('error',()=>{if(img.hasAttribute('src'))img.style.visibility='hidden';});
+  img.addEventListener('load',()=>{img.style.visibility='';});
   ink.append(img);motion.append(ink);shell.append(motion);layer.replaceChildren(shell);
+}
+// Keep the placement and animation nodes intact while dropping decoded-image
+// references on distant pages. Never revoke the shared work asset URL.
+export function setMangaImageResidency(layer,resident){
+  resident=Boolean(resident);
+  if(layer._mangaImagesResident===resident)return;
+  layer._mangaImagesResident=resident;
+  for(const img of layer.querySelectorAll('.manga-image-layer .manga-word-ink > img')){
+    if(resident){if(img._mangaImageSource&&!img.hasAttribute('src')){img.style.visibility='';img.src=img._mangaImageSource;}}
+    else if(img.hasAttribute('src'))img.removeAttribute('src');
+  }
 }
 function mangaParticleEntries(scene){return Array.isArray(scene?.mangaParticles)?scene.mangaParticles.filter(item=>item&&typeof item.id==='string'&&item.id&&item.kind).slice(0,8):[];}
 function hasMangaContent(s){return !!s?.mangaImage?.src||typeof s?.text==='string'&&Boolean(s.text.trim())||mangaParticleEntries(s).length>0;}
@@ -232,7 +244,7 @@ export function renderMangaWords(layer,scene,show){
   renderMangaParticles(layer,scene);
   for(const {id,scene:s} of entries){
     const word=document.createElement('div');word.className='manga-word';word.dataset.wordId=id;word.style.position='absolute';word.style.zIndex='2';
-    if(s.mangaImage)renderMangaImage(word,s);else renderMangaWord(word,s,true);layer.append(word);fitMangaWordFrame(word);
+    if(s.mangaImage)renderMangaImage(word,s,layer._mangaImagesResident!==false);else renderMangaWord(word,s,true);layer.append(word);fitMangaWordFrame(word);
   }
 }
 const mangaEntranceNames={"auto": "spAutoFadeRise13", "fade": "spOriginalFade", "pop": "spOriginalPop", "blur": "spOriginalBlur", "whisper": "spOriginalWhisperEnter", "loud": "spOriginalLoud", "pulse": "spOriginalPulse", "shake": "spOriginalShake", "tilt": "spOriginalTiltEnter", "slow": "spOriginalSlow", "slam": "spFxSlamV2", "burst": "spFxBurstV2", "glitchHit": "spFxGlitchHitV2", "glitchHitRight": "spFxGlitchHitRightV2", "rush": "spFxRushV2", "impact": "spFxImpactAhako", "scream": "spFxScreamAhako", "stretch": "spFxStretchAhako", "murmur": "spFxMurmurAhako", "flash": "spFxFlashAhako", "break": "spFxBreakAhako", "bounce": "spFxBounceAhako", "fadeRise": "spAutoFadeRise13", "softRise": "spAutoSoftRise13", "settle": "spAutoSettle13", "whisperIn": "spAutoWhisper13", "emphasis": "spAutoEmphasis13"};
