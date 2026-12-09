@@ -113,20 +113,42 @@ export function renderMangaWords(layer,scene,show){
 }
 const mangaEntranceNames={"auto": "spAutoFadeRise13", "fade": "spOriginalFade", "pop": "spOriginalPop", "blur": "spOriginalBlur", "whisper": "spOriginalWhisperEnter", "loud": "spOriginalLoud", "pulse": "spOriginalPulse", "shake": "spOriginalShake", "tilt": "spOriginalTiltEnter", "slow": "spOriginalSlow", "slam": "spFxSlamV2", "burst": "spFxBurstV2", "glitchHit": "spFxGlitchHitV2", "glitchHitRight": "spFxGlitchHitRightV2", "rush": "spFxRushV2", "impact": "spFxImpactAhako", "scream": "spFxScreamAhako", "stretch": "spFxStretchAhako", "murmur": "spFxMurmurAhako", "flash": "spFxFlashAhako", "break": "spFxBreakAhako", "bounce": "spFxBounceAhako", "fadeRise": "spAutoFadeRise13", "softRise": "spAutoSoftRise13", "settle": "spAutoSettle13", "whisperIn": "spAutoWhisper13", "emphasis": "spAutoEmphasis13"};
 const effectNumber=(value,fallback,min,max)=>Number.isFinite(Number(value))&&value!==null&&value!==''?Math.max(min,Math.min(max,Number(value))):fallback;
-function resetMangaWordEffects(layer){
+function resetMangaWordEffects(layer,onlyWord=null){
   for(const word of layer.children){
+    if(onlyWord&&word!==onlyWord)continue;
     const shell=word.querySelector('.manga-word-shell'),motion=word.querySelector('.manga-word-motion'),ink=word.querySelector('.manga-word-ink');
     if(!shell||!motion||!ink)continue;
     for(const node of [shell,motion,ink]){node.style.animation='';node.style.translate='';node.getAnimations?.().forEach(a=>a.cancel());}
     if(ink.querySelector('.manga-typing-glyph'))ink.textContent=word._mangaText;
   }
 }
-export function playMangaWords(layer,scene){
-  resetMangaWordEffects(layer);
+// Shared exit geometry: page-wide playback and viewport-triggered Webtoon use
+// the same frame and distance calculations, with different clock origins.
+function mangaWordExitAnimation(layer,scene,word,exit,after){
+  const shell=word.querySelector('.manga-word-shell');
+  const pageFixed=scene.mangaTextPlacement?.mode==='page';
+  const fade=effectNumber(exit.fade,700,100,4000);
+  const vectors={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0],'top-left':[-1,-1],'top-right':[1,-1],'bottom-left':[-1,1],'bottom-right':[1,1]};
+  const v=vectors[String(exit.motion||'').replace(/^up/,'top').replace(/^down/,'bottom')]||[0,0];
+  shell.style.setProperty('--manga-exit-x',pageFixed?`calc(${v[0]} * var(--manga-exit-distance-x,108px))`:`${v[0]*Math.max(60,Math.min(240,layer.clientWidth*.3))}px`);
+  shell.style.setProperty('--manga-exit-y',pageFixed?`calc(${v[1]} * var(--manga-exit-distance-y,100px))`:`${v[1]*Math.max(60,Math.min(240,layer.clientHeight*.2))}px`);
+  const name=exit.motion==='shatter'?'spDisappearShatter':exit.motion==='explode'?'spDisappearExplode':'mangaExit';
+  return `${name} ${fade}ms ease-out ${after}ms forwards`;
+}
+export function exitWebtoonWord(layer,scene,word,exit){
+  const shell=word.querySelector('.manga-word-shell');if(!shell)return;
+  // Remove a not-yet-started local exit, but retain the entrance wait so
+  // a delayed layer cannot flash into view when the page-wide exit fires.
+  const animations=shell.style.animation.split(/,(?![^()]*\))/).map(x=>x.trim()).filter(x=>x.includes('mangaWait'));
+  animations.push(mangaWordExitAnimation(layer,scene,word,exit,0));
+  shell.style.animation=animations.join(', ');
+}
+export function playMangaWords(layer,scene,onlyWord=null){
+  resetMangaWordEffects(layer,onlyWord);
   if(layer.hidden||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;
   const entries=new Map(mangaWordEntries(scene).map(({id,scene:s})=>[id,s]));
-  const visible=[...layer.children].map(word=>({word,s:entries.get(word.dataset.wordId)})).filter(x=>x.s);
-  const globalExit=visible.map(({s})=>s.presentation?.disappear).filter(d=>d?.scope==='visible'&&Number(d.after)>0).sort((a,b)=>Number(a.after)-Number(b.after))[0];
+  const visible=[...layer.children].map(word=>({word,s:entries.get(word.dataset.wordId)})).filter(x=>x.s&&(!onlyWord||x.word===onlyWord));
+  const globalExit=onlyWord?null:visible.map(({s})=>s.presentation?.disappear).filter(d=>d?.scope==='visible'&&Number(d.after)>0).sort((a,b)=>Number(a.after)-Number(b.after))[0];
   const vectors={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0],'top-left':[-1,-1],'top-right':[1,-1],'bottom-left':[-1,1],'bottom-right':[1,1]};
   for(const {word,s} of visible){
     const p=s.presentation||{},t=p.text||{},timing=p.effectTiming||{},shell=word.querySelector('.manga-word-shell'),motion=word.querySelector('.manga-word-motion'),ink=word.querySelector('.manga-word-ink');
@@ -135,15 +157,10 @@ export function playMangaWords(layer,scene){
     const frameSync=p.frame?.motion==='sync',target=frameSync?motion:ink;
     const effect=p.effect||'none',typing=p.typing?.enabled||effect==='typewriter';
     const wait=delay>0?`mangaWait 1ms step-end ${delay}ms backwards`:'';
-    const own=p.disappear,exit=Number(own?.after)>0&&(!globalExit||Number(own.after)<=Number(globalExit.after))?own:globalExit;
+    const own=onlyWord&&p.disappear?.scope==='visible'?null:p.disappear,exit=Number(own?.after)>0&&(!globalExit||Number(own.after)<=Number(globalExit.after))?own:globalExit;
     const animations=wait?[wait]:[];
     if(exit){
-      const after=effectNumber(exit.after,0,0,120000),fade=effectNumber(exit.fade,700,100,4000);
-      const v=vectors[String(exit.motion||'').replace(/^up/,'top').replace(/^down/,'bottom')]||[0,0];
-      shell.style.setProperty('--manga-exit-x',pageFixed?`calc(${v[0]} * var(--manga-exit-distance-x,108px))`:`${v[0]*Math.max(60,Math.min(240,layer.clientWidth*.3))}px`);
-      shell.style.setProperty('--manga-exit-y',pageFixed?`calc(${v[1]} * var(--manga-exit-distance-y,100px))`:`${v[1]*Math.max(60,Math.min(240,layer.clientHeight*.2))}px`);
-      const name=exit.motion==='shatter'?'spDisappearShatter':exit.motion==='explode'?'spDisappearExplode':'mangaExit';
-      animations.push(`${name} ${fade}ms ease-out ${after}ms forwards`);
+      animations.push(mangaWordExitAnimation(layer,s,word,exit,effectNumber(exit.after,0,0,120000)));
     }
     shell.style.animation=animations.join(', ');
     const vector=vectors[t.entryDirection];

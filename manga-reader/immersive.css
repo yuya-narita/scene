@@ -328,3 +328,6 @@ main {
   76%{transform:translate3d(-9px,0,0) scale(.98) skewX(-2deg)}
   100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:none}
 }
+
+/* Webtoon entrance is armed until the placed layer reaches the viewport. */
+.manga-word.manga-webtoon-waiting{visibility:hidden!important;}

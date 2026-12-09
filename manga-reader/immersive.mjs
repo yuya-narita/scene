@@ -1,4 +1,5 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-page-scale-2';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-page-visibility-1';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-page-visibility-1';
 import {positionText,relativePoint} from './text-placement.mjs?v=4-page-scale';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -118,7 +119,7 @@ function toggleTapZoom(point){
   applyZoom();zoomGesture=null;zoomConsumed=true;zoomClickUntil=performance.now()+450;
   if(!reduced.matches&&node.animate){
     const animation=node.animate([{transform:before},{transform:node.style.transform||'translate(0px,0px) scale(1)'}],{duration:200,easing:'ease-out'});
-    zoomAnimation=animation;animation.onfinish=()=>{if(zoomAnimation===animation)zoomAnimation=null;};
+    zoomAnimation=animation;animation.onfinish=()=>{if(zoomAnimation===animation){zoomAnimation=null;if(webtoon)updateWebtoonWordVisibility();}};
   }
 }
 function registerTap(point,node){
@@ -134,6 +135,7 @@ function applyZoom(){
   zoomY=clamp(zoomY,h*(1-zoomScale),0);
   stage.classList.toggle('reader-zoomed',zoomScale>1);
   zoomTarget().style.transform=zoomScale>1?`translate(${zoomX}px,${zoomY}px) scale(${zoomScale})`:'';
+  if(webtoon)updateWebtoonWordVisibility();
 }
 function resetZoom(){
   clearTap();tapStart=null;stopZoomAnimation();
@@ -198,7 +200,7 @@ function endZoomTouch(e){
   if(active||!zoomConsumed)return;
   e.preventDefault();zoomClickUntil=performance.now()+450;
   if(e.touches.length&&e.type!=='touchcancel')startZoomGesture(e.touches);
-  else{zoomGesture=null;if(zoomScale<1.025)resetZoom();}
+  else{zoomGesture=null;if(zoomScale<1.025)resetZoom();if(webtoon)updateWebtoonWordVisibility();}
 }
 stage.addEventListener('touchend',endZoomTouch,{capture:true,passive:false});
 stage.addEventListener('touchcancel',endZoomTouch,{capture:true,passive:false});
@@ -228,7 +230,7 @@ function activeUI(value) {
   if(value)setPlacementMode(null);
   active=value;fx.dive(value);if(value)el('swipeGuide').hidden=true;
   stage.classList.toggle('spatial',value);
-  if(webtoon){el('webtoonScroll').hidden=value;surface.hidden=!value;if(value){for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));}else{restoreWebtoonScroll();updateWebtoonWords();}}
+  if(webtoon){el('webtoonScroll').hidden=value;surface.hidden=!value;if(value){for(const row of webtoonRows){const words=row.querySelector('.webtoon-words');if(editorPreview)stopMangaWords(words);else suspendWebtoonWords(words);}}else{restoreWebtoonScroll();updateWebtoonWords();}}
   el('routeControls').hidden=!value;
   el('pageControls').hidden=value;
 
@@ -533,7 +535,7 @@ window.addEventListener('message',event=>{
   if(event.data?.kind==='ahako-manga-edit-update'){fx.update(event.data.scenes);if(webtoon){webtoonScenes=event.data.scenes||[];updateWebtoonWords();}positionCurrentWords();return;}
   if(event.data?.kind==='ahako-manga-audition'){fx.audition(event.data.cmd);return;}
   if(event.data?.kind==='ahako-manga-effects'){
-    fx.hide();fx.load(event.data.scenes);if(webtoon){webtoonScenes=event.data.scenes||[];updateWebtoonWords();}if(bodyVisible){fx.page(pageIndex);fx.dive(active);if(active)fx.position(progress);positionCurrentWords();}return;
+    fx.hide();fx.load(event.data.scenes);if(webtoon){for(const row of webtoonRows)updateWebtoonLayer(row.querySelector('.webtoon-words'),null,null,false);webtoonScenes=event.data.scenes||[];updateWebtoonWords();}if(bodyVisible){fx.page(pageIndex);fx.dive(active);if(active)fx.position(progress);positionCurrentWords();}return;
   }
   if(event.data?.kind==='ahako-manga-edge-done')settling=false;
   if(event.data?.kind==='ahako-manga-rewind'){webtoonFinished=false;changePage(0,false);}
@@ -559,13 +561,13 @@ onTap(el('closeBook'),()=>{
 // are mounted; immersive pages use the same static renderer as page mode.
 let webtoonRows=[],webtoonScenes=[],webtoonOffset=0,webtoonFrame=0,webtoonObserver=null,webtoonFinished=false;
 function updateWebtoonWordVisibility(){
-  const scroller=el('webtoonScroll');if(editorPreview||active||!scroller)return;
-  const bounds=scroller.getBoundingClientRect();
+  const scroller=el('webtoonScroll');if(editorPreview||!scroller)return;
+  if(active&&bodyVisible)return; // DIVE suspends the current visit, not a new page.
+  const reading=bodyVisible&&!scroller.hidden&&!active;
+  const bounds=reading?intersectRects(stage.getBoundingClientRect(),scroller.getBoundingClientRect()):null;
   for(const [i,row] of webtoonRows.entries()){
-    const rect=row.getBoundingClientRect(),visible=bodyVisible&&!scroller.hidden&&rect.bottom>bounds.top&&rect.top<bounds.bottom;
-    const words=row.querySelector('.webtoon-words');
-    if(visible&&row.dataset.wordsVisible!=='true'){row.dataset.wordsVisible='true';playMangaWords(words,webtoonScenes[i]);}
-    else if(!visible&&row.dataset.wordsVisible==='true'){delete row.dataset.wordsVisible;stopMangaWords(words);}
+    const clip=bounds?intersectRects(bounds,row.getBoundingClientRect()):null;
+    updateWebtoonLayer(row.querySelector('.webtoon-words'),webtoonScenes[i],clip,reading,reduced.matches);
   }
 }
 function updateWebtoonWords(){
@@ -624,9 +626,10 @@ function setupWebtoon(scenes){
   },{root:scroller,rootMargin:'100% 0px'});
   webtoonRows.forEach(row=>webtoonObserver.observe(row));
   scroller.addEventListener('scroll',()=>{
-    if(!bodyVisible||active||scroller.hidden||webtoonFrame||zoomScale>1||zoomGesture)return;
+    if(!bodyVisible||active||scroller.hidden||webtoonFrame)return;
     webtoonFrame=requestAnimationFrame(()=>{
-      webtoonFrame=0;if(!bodyVisible||active||scroller.hidden||zoomScale>1||zoomGesture)return;
+      webtoonFrame=0;if(!bodyVisible||active||scroller.hidden)return;
+      if(zoomScale>1||zoomGesture){updateWebtoonWordVisibility();return;}
       webtoonOffset=scroller.scrollTop;
       const at=scroller.getBoundingClientRect().top+scroller.clientHeight*.35;
       const i=webtoonRows.findIndex(row=>row.getBoundingClientRect().bottom>at);
