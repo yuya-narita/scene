@@ -182,7 +182,7 @@ function startParticleHost(host){
   const spec=particleSpec(host._particleSpec||{}),canvas=host.querySelector('canvas');if(!canvas)return;
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const state={spec,raf:0,timer:0,last:0,particles:[],w:0,h:0};
-  const resize=()=>{const rect=host.getBoundingClientRect(),dpr=Math.max(1,Math.min(2,globalThis.devicePixelRatio||1));const w=Math.max(1,Math.round(rect.width)),h=Math.max(1,Math.round(rect.height));if(w===state.w&&h===state.h)return;state.w=w;state.h=h;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);state.particles=Array.from({length:spec.count},()=>createParticleParticle(spec,w,h));};
+  const resize=()=>{const dpr=Math.max(1,Math.min(2,globalThis.devicePixelRatio||1));const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight);if(w===state.w&&h===state.h)return;state.w=w;state.h=h;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);state.particles=Array.from({length:spec.count},()=>createParticleParticle(spec,w,h));};
   const reset=(p,top=false)=>{p.x=Math.random()*Math.max(1,state.w);p.y=top?(-20-Math.random()*Math.max(40,state.h*.2)):state.h+20+Math.random()*40;if(spec.kind==='rain'){p.length=(8+Math.random()*16)*spec.size;p.vy=(420+Math.random()*380)*spec.speed;p.vx=spec.drift*220*spec.speed+(Math.random()-.5)*30;}else if(spec.kind==='sakura'){p.size=(6+Math.random()*10)*spec.size;p.vy=(22+Math.random()*34)*spec.speed;p.vx=(spec.drift*90)+(Math.random()-.5)*38;p.rot=Math.random()*Math.PI*2;}else if(spec.kind==='sparkle'){p.size=(1.5+Math.random()*4.5)*spec.size;p.vy=(4+Math.random()*8)*spec.speed;p.vx=(Math.random()-.5)*8+spec.drift*10;p.phase=Math.random()*Math.PI*2;}else{p.size=(1.5+Math.random()*5.5)*spec.size;p.vy=(18+Math.random()*48)*spec.speed;p.vx=(Math.random()-.5)*12+spec.drift*28;p.phase=Math.random()*Math.PI*2;}};
   const draw=(now)=>{resize();if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';for(const p of state.particles){if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${0.18+spec.opacity*0.55})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12;p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
   };
@@ -192,7 +192,7 @@ function startParticleHost(host){
   particleStops.set(host,()=>{clearTimeout(state.timer);cancelAnimationFrame(state.raf);ctx.clearRect(0,0,state.w,state.h);particleStops.delete(host);});
 }
 function stopParticleHost(host){particleStops.get(host)?.();}
-export function startMangaParticles(layer,scene){for(const host of layer.querySelectorAll('.manga-particle-host')){if(host._particleScene!==scene)continue;startParticleHost(host);}}
+export function startMangaParticles(layer,scene){for(const host of layer.querySelectorAll('.manga-particle-host')){startParticleHost(host);}}
 export function stopMangaParticles(layer){for(const host of layer.querySelectorAll('.manga-particle-host'))stopParticleHost(host);}
 function renderMangaParticles(layer,scene){
   const particles=mangaParticleEntries(scene);
@@ -265,7 +265,7 @@ export function exitWebtoonWord(layer,scene,word,exit){
 export function playMangaWords(layer,scene,onlyWord=null){
   resetMangaWordEffects(layer,onlyWord);
   if(layer.hidden)return;
-  startMangaParticles(layer,scene);
+  if(!onlyWord)startMangaParticles(layer,scene);
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const entries=new Map(mangaWordEntries(scene).map(({id,scene:s})=>[id,s]));
   const visible=[...layer.children].map(word=>({word,s:entries.get(word.dataset.wordId)})).filter(x=>x.s&&(!onlyWord||x.word===onlyWord));

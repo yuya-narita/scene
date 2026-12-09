@@ -1,4 +1,4 @@
-import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-particles-1';
+import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-particles-2';
 
 // All measurements use the stable placement wrapper, never the animated ink.
 // The stage clips the zoomed scroller; intersect both and the page itself.
@@ -30,10 +30,13 @@ function needsEntrance(scene){
 }
 function prepare(layer,scene){
   let visit=visits.get(layer);
-  if(visit&&visit.key===layer.dataset.wordsKey&&visit.nodes.length===layer.children.length&&visit.nodes.every((word,i)=>word===layer.children[i]))return visit;
+  const children=[...layer.children];
+  // Include particle hosts in the identity check, but not in word playback.
+  // A scroll event must not reset an unchanged visit.
+  if(visit&&visit.key===layer.dataset.wordsKey&&visit.children.length===children.length&&visit.children.every((node,i)=>node===children[i]))return visit;
   reset(layer,visit);
   const entries=new Map(mangaWordEntries(scene).map(({id,scene:s})=>[id,s]));
-  visit={key:layer.dataset.wordsKey,nodes:[...layer.children].filter(word=>word.classList?.contains('manga-word')),entries,started:new Map(),deadline:Infinity,timer:0,closed:false,inView:false,particlesStarted:false};
+  visit={key:layer.dataset.wordsKey,children,nodes:children.filter(word=>word.classList?.contains('manga-word')),entries,started:new Map(),deadline:Infinity,timer:0,closed:false,inView:false,particlesStarted:false};
   visits.set(layer,visit);
   for(const word of visit.nodes)word.classList.toggle(pendingClass,needsEntrance(entries.get(word.dataset.wordId)));
   return visit;
