@@ -7127,10 +7127,26 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       };
       if (style.shadow && shadows[style.shadow]) node.style.textShadow=shadows[style.shadow];
       // Optional visual-only text shaping. Legacy layout and effect transform stay intact.
+      // A paused, additive transform preserves the entrance animation's own transform.
+      // It has no running clock or per-frame JavaScript callback.
+      if(node._spTextSkewAnimation){node._spTextSkewAnimation.cancel();delete node._spTextSkewAnimation;}
+      if(node.dataset.spTextSkewFallback==='true'){node.style.removeProperty('transform');delete node.dataset.spTextSkewFallback;}
+      node.style.removeProperty('--sp-author-skew');
       const shape=style.textShape;
       if(shape && typeof shape==='object'){
         const bounded=(v,d,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
         const sx=bounded(shape.scaleX,100,25,250)/100,sy=bounded(shape.scaleY,100,25,250)/100;
+        const skew=bounded(shape.skew,0,-45,45);
+        if(skew!==0){
+          const transform=`skewX(${skew}deg)`;
+          node.style.setProperty('--sp-author-skew',transform);
+          try{
+            if(typeof node.animate!=='function'||typeof KeyframeEffect==='undefined'||!('composite' in KeyframeEffect.prototype))throw new Error('Additive transforms unavailable');
+            const animation=node.animate([{transform},{transform}],{duration:1,fill:'both',composite:'add'});
+            if(animation.effect.composite!=='add'){animation.cancel();throw new Error('Additive transforms unavailable');}
+            animation.pause();animation.currentTime=0;node._spTextSkewAnimation=animation;
+          }catch{node.style.transform=transform;node.dataset.spTextSkewFallback='true';}
+        }
         if(sx!==1||sy!==1){
           const fx=style.flip==='horizontal'||style.flip==='both'?-1:1;
           const fy=style.flip==='vertical'||style.flip==='both'?-1:1;
@@ -7331,7 +7347,12 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           if(keyframes.some(keyframe=>Object.prototype.hasOwnProperty.call(keyframe,property))){
             if(property==='opacity')setTextOverride('opacity','1');
             else if(property==='filter')setTextOverride('filter','none');
-            else if(property==='transform')setTextOverride('transform','none');
+            else if(property==='transform'){
+              // Remove the old static entrance transform (e.g. tilt), but keep
+              // the author's additive skew on the text, not on the frame.
+              if(text._spTextSkewAnimation){remember('transform');text.style.setProperty('transform','none');state.overrides.add('transform');}
+              else setTextOverride('transform',text.style.getPropertyValue('--sp-author-skew')||'none');
+            }
             else if(property==='translate'||property==='scale'||property==='rotate')setTextOverride(property,'none');
             else if(property==='clipPath'||property==='clip-path')setTextOverride('clip-path','none');
           }

@@ -1000,7 +1000,7 @@
 
 .sp-scene.sp-fx-play[data-auto-transition="true"] .sp-text{
   animation:spDefaultAutoReveal .72s cubic-bezier(.22,.72,.22,1) 1!important;
-  transform:none!important;
+  transform:var(--sp-author-skew,none)!important;
   filter:none!important;
 }
 
@@ -3316,7 +3316,7 @@ html.sp-scene-image-open body{
 .sp-scene.sp-fx-play[data-effect="break"] .sp-text{animation:spFxBreakAhako var(--sp-effect-duration,.7s) cubic-bezier(.1,.75,.2,1) 1!important;animation-delay:var(--sp-effect-delay,0s)!important}
 .sp-scene.sp-fx-play[data-effect="bounce"] .sp-text{animation:spFxBounceAhako var(--sp-effect-duration,.82s) cubic-bezier(.16,.8,.18,1) 1!important;animation-delay:var(--sp-effect-delay,0s)!important}
 @media (prefers-reduced-motion:reduce){
- .sp-scene.sp-fx-play[data-effect="impact"] .sp-text,.sp-scene.sp-fx-play[data-effect="scream"] .sp-text,.sp-scene.sp-fx-play[data-effect="stretch"] .sp-text,.sp-scene.sp-fx-play[data-effect="murmur"] .sp-text,.sp-scene.sp-fx-play[data-effect="flash"] .sp-text,.sp-scene.sp-fx-play[data-effect="break"] .sp-text,.sp-scene.sp-fx-play[data-effect="bounce"] .sp-text{animation:none!important;opacity:1!important;transform:none!important;filter:none!important}
+ .sp-scene.sp-fx-play[data-effect="impact"] .sp-text,.sp-scene.sp-fx-play[data-effect="scream"] .sp-text,.sp-scene.sp-fx-play[data-effect="stretch"] .sp-text,.sp-scene.sp-fx-play[data-effect="murmur"] .sp-text,.sp-scene.sp-fx-play[data-effect="flash"] .sp-text,.sp-scene.sp-fx-play[data-effect="break"] .sp-text,.sp-scene.sp-fx-play[data-effect="bounce"] .sp-text{animation:none!important;opacity:1!important;transform:var(--sp-author-skew,none)!important;filter:none!important}
 }
 
 /* V3 landing stabilization: entrance effects must finish on the exact static text geometry. */

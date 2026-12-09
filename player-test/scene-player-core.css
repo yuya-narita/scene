@@ -891,7 +891,7 @@
 
 .sp-scene.sp-fx-play[data-auto-transition="true"] .sp-text{
   animation:spDefaultAutoReveal .72s cubic-bezier(.22,.72,.22,1) 1!important;
-  transform:none!important;
+  transform:var(--sp-author-skew,none)!important;
   filter:none!important;
 }
 

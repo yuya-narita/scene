@@ -9400,8 +9400,8 @@ async function makeStoreZip(entries,onProgress=null){
           scheduleDraftSave(80);onPreview();
         });wrap.append(name,input);details.append(wrap);return input;
       };
-      const fields=[field(u('横伸縮 (%)','Horizontal scale (%)'),'scaleX',25,250,1,100),field(u('縦伸縮 (%)','Vertical scale (%)'),'scaleY',25,250,1,100),field(u('外側の縁取り (px)','Outer outline (px)'),'outerWidth',0,8,.5,0),field(u('外側の色','Outer color'),'outerColor',0,0,0,'#000000','color'),field(u('立体影 (px)','Extruded shadow (px)'),'depth',0,12,.5,0),field(u('立体影の色','Extruded shadow color'),'depthColor',0,0,0,'#555555','color')];
-      const reset=document.createElement('button');reset.type='button';reset.textContent=u('描き文字加工だけリセット','Reset decorative text only');reset.addEventListener('click',()=>{captureUndo('描き文字加工を元に戻せます');delete ensurePresentation(scene).text?.textShape;fields.forEach((input,i)=>input.value=[100,100,0,'#000000',0,'#555555'][i]);scheduleDraftSave(80);onPreview();});
+      const fields=[field(u('横伸縮 (%)','Horizontal scale (%)'),'scaleX',25,250,1,100),field(u('縦伸縮 (%)','Vertical scale (%)'),'scaleY',25,250,1,100),field(u('傾斜 (°)','Skew (°)'),'skew',-45,45,1,0),field(u('外側の縁取り (px)','Outer outline (px)'),'outerWidth',0,8,.5,0),field(u('外側の色','Outer color'),'outerColor',0,0,0,'#000000','color'),field(u('立体影 (px)','Extruded shadow (px)'),'depth',0,12,.5,0),field(u('立体影の色','Extruded shadow color'),'depthColor',0,0,0,'#555555','color')];
+      const reset=document.createElement('button');reset.type='button';reset.textContent=u('描き文字加工だけリセット','Reset decorative text only');reset.addEventListener('click',()=>{captureUndo('描き文字加工を元に戻せます');delete ensurePresentation(scene).text?.textShape;fields.forEach((input,i)=>input.value=[100,100,0,0,'#000000',0,'#555555'][i]);scheduleDraftSave(80);onPreview();});
       details.append(reset);card.append(details);
     }
     return card;
