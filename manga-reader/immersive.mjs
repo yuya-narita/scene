@@ -1,5 +1,5 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-perf-3';
-import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-perf-3';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-durability-1';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-durability-1';
 import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -261,7 +261,7 @@ function schedule(){
 }
 function tick(now){
   raf=0;
-  if(!active)return;
+  if(!active||!bodyVisible)return;
   const dt=lastFrame?Math.min(45,now-lastFrame):16;
   lastFrame=now;
   if(auto && now>=holdUntil){
@@ -526,11 +526,30 @@ function turnPage(direction){
 }
 onTap(el('previousPage'),()=>turnPage(-1));
 onTap(el('nextPage'),()=>turnPage(1));
+// Stop all page-local work on every exit path, including the synchronous
+// bridge calls used by the retained ending. Keep ending music separate.
+function stopReadingWork(){
+  bodyVisible=false;
+  clearAnimation();setAuto(false);clearTap();stopZoomAnimation();
+  if(webtoonFrame)cancelAnimationFrame(webtoonFrame);webtoonFrame=0;
+  for(const row of webtoonRows){
+    const words=row.querySelector('.webtoon-words');
+    if(!words)continue;
+    updateWebtoonLayer(words,null,null,false);
+    // Editor preview may have started playback without a Webtoon visit.
+    stopMangaWords(words);
+  }
+  fx.stopWords();
+}
+function leaveReading(commands=null){
+  stopReadingWork();
+  if(commands===null)fx.hide();else fx.end(commands);
+}
 window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==parent||!page)return;
   if(event.data?.kind==='ahako-manga-select'&&Number.isInteger(event.data.index)){changePage(event.data.index,false);return;}
-  if(event.data?.kind==='ahako-manga-hidden'){resetZoom();fx.hide();bodyVisible=false;if(webtoon)updateWebtoonWords();return;}
-  if(event.data?.kind==='ahako-manga-ending'){bodyVisible=false;fx.end(event.data.commands||[]);if(webtoon)updateWebtoonWords();return;}
+  if(event.data?.kind==='ahako-manga-hidden'){resetZoom();leaveReading();return;}
+  if(event.data?.kind==='ahako-manga-ending'){leaveReading(event.data.commands||[]);return;}
   if(event.data?.kind==='ahako-manga-text'){fx.words(event.data.scene);if(webtoon){Object.assign(webtoonScenes[pageIndex]||{},event.data.scene);updateWebtoonWords();}positionCurrentWords();return;}
   if(event.data?.kind==='ahako-manga-replay-words'&&editorPreview){fx.unlock();fx.stopLinkedSE();setPlacementMode(null);if(active)goPage(0,false);if(webtoon){const row=webtoonRows[pageIndex];if(row)playMangaWords(row.querySelector('.webtoon-words'),webtoonScenes[pageIndex]);}else fx.replayWords();return;}
   if(event.data?.kind==='ahako-manga-stop-words'&&editorPreview){fx.stopLinkedSE();fx.stopWords();if(webtoon)for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));return;}
@@ -718,6 +737,6 @@ document.addEventListener('touchend',()=>fx.unlock(),{capture:true,passive:true}
 document.addEventListener('keydown',()=>fx.unlock(),{capture:true});
 
 window.ahakoUnlockMangaAudio=()=>fx.unlock();
-window.ahakoStopMangaAudio=()=>fx.hide();
-window.ahakoHoldMangaAudio=commands=>{bodyVisible=false;fx.end(commands||[]);};
-window.addEventListener('pagehide',()=>fx.hide());
+window.ahakoStopMangaAudio=()=>leaveReading();
+window.ahakoHoldMangaAudio=commands=>leaveReading(commands||[]);
+window.addEventListener('pagehide',()=>leaveReading());
