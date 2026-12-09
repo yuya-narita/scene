@@ -6,6 +6,16 @@ export function intersectRects(...rects){
   const r={left:Math.max(...rects.map(v=>v.left)),top:Math.max(...rects.map(v=>v.top)),right:Math.min(...rects.map(v=>v.right)),bottom:Math.min(...rects.map(v=>v.bottom))};
   return r.right>r.left&&r.bottom>r.top?r:null;
 }
+// Trigger only after the word's stable center reaches the middle half of
+// the actual viewport, not the portion of the page currently visible.
+export function reachesWebtoonTrigger(rect,clip,viewport){
+  if(!viewport||!clip||rect.width<=0||rect.height<=0)return false;
+  const overlap=intersectRects(rect,clip);
+  if(!overlap||overlap.right-overlap.left<Math.min(2,rect.width,clip.right-clip.left))return false;
+  const inset=(viewport.bottom-viewport.top)*0.25;
+  const center=(rect.top+rect.bottom)/2;
+  return center>=viewport.top+inset&&center<=viewport.bottom-inset;
+}
 const visits=new WeakMap();
 const pendingClass='manga-webtoon-waiting';
 function cancelGlobal(visit){clearTimeout(visit.timer);visit.timer=0;visit.deadline=Infinity;}
@@ -52,7 +62,7 @@ export function suspendWebtoonWords(layer){
   stopMangaWords(layer);
   for(const word of visit.nodes)word.classList.toggle(pendingClass,!visit.started.has(word)&&needsEntrance(visit.entries.get(word.dataset.wordId)));
 }
-export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false){
+export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false,viewport=clip){
   let visit=visits.get(layer);
   if(!reading||reduced||layer.hidden){reset(layer,visit);return;}
   visit=prepare(layer,scene);
@@ -65,10 +75,7 @@ export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false){
     if(visit.started.has(word))continue;
     const s=visit.entries.get(word.dataset.wordId);if(!s)continue;
     const rect=word.getBoundingClientRect();
-    const overlap=intersectRects(rect,clip);
-    // A meaningful intersection, not an edge touching the viewport. Small
-    // words need only one pixel; large layers start after up to 8px enter.
-    if(!overlap||overlap.bottom-overlap.top<Math.min(8,rect.height,clip.bottom-clip.top)||overlap.right-overlap.left<Math.min(2,rect.width,clip.right-clip.left))continue;
+    if(!reachesWebtoonTrigger(rect,clip,viewport))continue;
     const now=performance.now();visit.started.set(word,now);
     word.classList.remove(pendingClass);
     playMangaWords(layer,scene,word);

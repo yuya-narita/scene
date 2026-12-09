@@ -1,5 +1,5 @@
 import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords} from './page-effects.mjs?v=manga-page-visibility-1';
-import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-page-visibility-1';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-page-visibility-2';
 import {positionText,relativePoint} from './text-placement.mjs?v=4-page-scale';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -567,7 +567,7 @@ function updateWebtoonWordVisibility(){
   const bounds=reading?intersectRects(stage.getBoundingClientRect(),scroller.getBoundingClientRect()):null;
   for(const [i,row] of webtoonRows.entries()){
     const clip=bounds?intersectRects(bounds,row.getBoundingClientRect()):null;
-    updateWebtoonLayer(row.querySelector('.webtoon-words'),webtoonScenes[i],clip,reading,reduced.matches);
+    updateWebtoonLayer(row.querySelector('.webtoon-words'),webtoonScenes[i],clip,reading,reduced.matches,bounds);
   }
 }
 function updateWebtoonWords(){
