@@ -15088,6 +15088,23 @@ function startInlineTextEdit(field='text',targetEl=null){
   }
   // Environment effects are separate from particle layers and their presets.
   const sceneEnvironmentDisclosure=new WeakMap(),sceneEnvironmentDetail=new WeakMap();
+  const sceneProjectileDisclosure=new WeakMap(),sceneProjectileDetail=new WeakMap();
+  function sceneProjectileCard(scene,rerender){
+    const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='発射体エフェクト（任意）';card.append(summary);
+    const item=scene.presentation?.projectile;card.open=sceneProjectileDisclosure.get(scene)??Boolean(item);card.addEventListener('toggle',()=>{if(card.isConnected)sceneProjectileDisclosure.set(scene,card.open);});
+    const change=fn=>{captureUndo('発射体設定を元に戻せます');scene.presentation||={};fn(scene.presentation);sceneProjectileDisclosure.set(scene,true);scheduleDraftSave(60);refreshLivePlayer({preserveSheet:true,previewEntrance:false});rerender();};
+    const defaults=()=>({kind:'fireball',tone:'orange',x:15,y:75,targetX:85,targetY:35,size:14,tail:75,arc:0,opacity:100,delay:0,charge:.3,flight:.8,impact:true,impactTime:.65,front:false});
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='素材不要の火球。始点から終点へ飛翔し、着弾します。環境の炎とは独立しています。';card.append(note);
+    if(!item){card.append(desktopAction('＋ 火球を追加',()=>change(p=>{p.projectile=defaults();})));return card;}
+    const field=(parent,key,label,def,min,max,step=1)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=item[key]??def;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(p=>{p.projectile[key]=Math.max(min,Math.min(max,Number(input.value)));});};wrap.append(cap,input);parent.append(wrap);};
+    card.append(desktopDetailSelect('火球の色',[['orange','通常の炎'],['blue','青い炎'],['violet','紫の炎']],item.tone||'orange',v=>change(p=>{p.projectile.tone=v;})));
+    field(card,'x','始点 横（%）',15,0,100);field(card,'y','始点 縦（%）',75,0,100);field(card,'targetX','終点 横（%）',85,0,100);field(card,'targetY','終点 縦（%）',35,0,100);field(card,'size','火球の大きさ（%）',14,1,60);field(card,'flight','飛翔時間（秒）',.8,.1,15,.1);
+    const detail=document.createElement('details');detail.className='desktop-live-card particle-setting-section';const head=document.createElement('summary');head.textContent='軌道・尾・時間・着弾設定';detail.append(head);detail.open=sceneProjectileDetail.get(scene)||false;detail.addEventListener('toggle',()=>{if(detail.isConnected)sceneProjectileDetail.set(scene,detail.open);});card.append(detail);
+    field(detail,'arc','軌道の弧（%・正で上向き）',0,-100,100);field(detail,'tail','尾の長さ（%）',75,0,100);field(detail,'opacity','透明度（%）',100,0,100);field(detail,'delay','開始遅延（秒）',0,0,30,.1);field(detail,'charge','発射前の溜め（秒）',.3,0,5,.1);detail.append(desktopDetailSelect('着弾演出',[['yes','爆発'],['no','なし']],item.impact===false?'no':'yes',v=>change(p=>{p.projectile.impact=v==='yes';})));if(item.impact!==false)field(detail,'impactTime','着弾演出時間（秒）',.65,.1,3,.05);
+    card.append(desktopDetailSelect('重なり順',[['behind','本文の後ろ'],['front','本文の前']],item.front?'front':'behind',v=>change(p=>{p.projectile.front=v==='front';})));
+    card.append(desktopAction('火球を再生',()=>refreshLivePlayer({preserveSheet:true,previewEntrance:true})),desktopAction('火球を停止',()=>player?._stopSceneProjectile?.()),desktopAction('火球の設定を初期化',()=>change(p=>{p.projectile=defaults();})),desktopAction('火球を削除',()=>change(p=>{delete p.projectile;})));return card;
+  }
+
   function sceneEnvironmentCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='環境エフェクト（任意）';card.append(summary);
     const item=scene.presentation?.environment;card.open=sceneEnvironmentDisclosure.get(scene)??Boolean(item||scene.presentation?.environmentFlow==='stop');card.addEventListener('toggle',()=>{if(card.isConnected)sceneEnvironmentDisclosure.set(scene,card.open);});
@@ -19519,7 +19536,7 @@ function openDesktopTextDetail(){
     panes.effect.appendChild(rpgDisclosure);
     if(!inlineExistingDetail('background',panes.background))panes.background.appendChild(bgCard);
     panes.image.appendChild(sceneImageCard);
-    if(!mangaActive())panes.image.append(additionalImagesCard(scene,()=>renderDesktopLivePanel()),sceneParticlesCard(scene,()=>renderDesktopLivePanel()),sceneEnvironmentCard(scene,()=>renderDesktopLivePanel()),sceneEffectCopyCard(scene,()=>renderDesktopLivePanel()));
+    if(!mangaActive())panes.image.append(additionalImagesCard(scene,()=>renderDesktopLivePanel()),sceneParticlesCard(scene,()=>renderDesktopLivePanel()),sceneEnvironmentCard(scene,()=>renderDesktopLivePanel()),sceneProjectileCard(scene,()=>renderDesktopLivePanel()),sceneEffectCopyCard(scene,()=>renderDesktopLivePanel()));
     if(!inlineExistingDetail('audio',panes.audio))panes.audio.appendChild(audioCard);
     const timingPanel=buildDesktopTimingPanel();
     if(timingPanel)panes.timing.appendChild(timingPanel);
@@ -20503,7 +20520,7 @@ function openDesktopTextDetail(){
           if(current.bundleLayout==='ring'&&sceneImagePages(current).length>1)[opts,rounded,shadow].forEach(field=>field.style.display='none');
           liveEditSheetBody.append(opts,rounded,shadow,tapAction,pageCount);if(sceneImagePages(current).length>1)liveEditSheetBody.append(pageDirection);if((current.tapAction||((current.fullscreen===false)?'none':'fullscreen'))==='viewRec')liveEditSheetBody.append(makeViewRecAuthoringField(current,data=>{captureUndo('VIEW RECの記録を元に戻せます');saveSceneImageViewPoints(p.image,data);scheduleDraftSave(40);refreshLivePlayer();renderMobileSceneImagePanel();}));liveEditSheetBody.append(alt,caption);
         }
-        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel),sceneParticlesCard(scene,renderMobileSceneImagePanel),sceneEnvironmentCard(scene,renderMobileSceneImagePanel),sceneEffectCopyCard(scene,renderMobileSceneImagePanel));
+        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel),sceneParticlesCard(scene,renderMobileSceneImagePanel),sceneEnvironmentCard(scene,renderMobileSceneImagePanel),sceneProjectileCard(scene,renderMobileSceneImagePanel),sceneEffectCopyCard(scene,renderMobileSceneImagePanel));
       };
       installVisualHeaderTabs('background');
       const actions=document.createElement('div');actions.className='live-edit-choice-row';
