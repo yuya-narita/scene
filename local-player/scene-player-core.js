@@ -4101,7 +4101,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
 
     // Phase 8-C-5A: independent environment layer; bounded procedural flame field.
-    // 8-C-5A-2: independent, finite projectile animation.
+    // 8-C-5A-4: bounded projectile volley, perspective and impact controls.
     _stopSceneProjectile(){const stop=this._spProjectileStop;this._spProjectileStop=null;if(stop)stop();}
     _syncSceneProjectile(animate=true){
       this._stopSceneProjectile();
@@ -4111,6 +4111,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const sx=n('x',15,0,100)/100,sy=n('y',75,0,100)/100,ex=n('targetX',85,0,100)/100,ey=n('targetY',35,0,100)/100;
       const size=n('size',14,1,60)/100,tail=n('tail',75,0,100)/100,arc=n('arc',0,-100,100)/100,opacity=n('opacity',100,0,100)/100;
       const delay=n('delay',0,0,30)*1000,flight=n('flight',.8,.1,15)*1000,charge=n('charge',.3,0,5)*1000,impact=item.impact===false?0:n('impactTime',.65,.1,3)*1000;
+      const endSize=n('endSize',size*100,1,60)/100,accel=n('acceleration',0,-95,95)/100,count=Math.round(n('count',1,1,12)),interval=n('interval',.2,.05,5)*1000,spread=n('spread',0,0,100)/100,impactScale=n('impactScale',100,0,300)/100;
       const colors={orange:['255,250,205','255,164,35','235,52,7'],blue:['230,253,255','65,188,255','26,69,235'],violet:['255,232,255','207,95,255','105,22,201']}[item.tone]||['255,250,205','255,164,35','235,52,7'];
       const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
       const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='sp-scene-projectile';host.setAttribute('aria-hidden','true');
@@ -4121,18 +4122,25 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);clearTimeout(timer);clearTimeout(endTimer);host.remove();canvas.width=canvas.height=1;};this._spProjectileStop=stop;
       const draw=elapsed=>{
         const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;const scale=Math.min(1,640/Math.max(w,h)),W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}ctx.clearRect(0,0,W,H);
-        const r=Math.min(W,H)*size*.5,t=elapsed/1000,point=p=>[W*(sx+(ex-sx)*p),H*(sy+(ey-sy)*p-arc*.5*4*p*(1-p))];
+        const short=Math.min(W,H),t=elapsed/1000, radius=p=>short*(size+(endSize-size)*p)*.5;
         const glow=(x,y,rx,ry,a)=>{if(a<=0||rx<=0||ry<=0)return;ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);const g=ctx.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(${colors[0]},${a})`);g.addColorStop(.28,`rgba(${colors[1]},${a*.9})`);g.addColorStop(.66,`rgba(${colors[2]},${a*.48})`);g.addColorStop(1,`rgba(${colors[2]},0)`);ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();};
-        const p=Math.max(0,Math.min(1,(elapsed-charge)/flight)),[x,y]=point(p);ctx.globalCompositeOperation='source-over';
-        if(elapsed<charge+flight){
-          const growth=elapsed<charge?Math.max(.1,elapsed/Math.max(1,charge)):1;
-          if(tail&&p>0){for(let i=24;i>=1;i--){const q=p-i/24*Math.min(p,.38*tail),[tx,ty]=point(q),f=i/24,wiggle=Math.sin(i*2.3+t*19)*r*f*.32;glow(tx+wiggle,ty+Math.cos(i*1.7+t*13)*r*f*.25,r*(1.3-f*.8),r*(1.1-f*.7),opacity*(1-f)*tail*.55);}}
+        ctx.globalCompositeOperation='source-over';
+        for(let shot=0;shot<count;shot++){
+          const local=elapsed-charge-shot*interval;if(local<0&&(shot!==0||elapsed>=charge))continue;if(local>=flight+impact)continue;
+          const angle=shot*2.399963229728653,dist=shot===0?0:short*spread*Math.sqrt(shot/Math.max(1,count-1));
+          const tx=Math.max(0,Math.min(W,W*ex+Math.cos(angle)*dist)),ty=Math.max(0,Math.min(H,H*ey+Math.sin(angle)*dist));
+          const point=p=>[W*sx+(tx-W*sx)*p,H*sy+(ty-H*sy)*p-H*arc*.5*4*p*(1-p)];
+          const u=Math.max(0,Math.min(1,local/flight)),p=u+accel*u*(u-1),[x,y]=point(p),r=radius(p);
+        if(local<flight){
+          const growth=local<0?Math.max(.1,elapsed/Math.max(1,charge)):1;
+          if(tail&&p>0){const samples=count>4?12:24;for(let i=samples;i>=1;i--){const q=p-i/samples*Math.min(p,.38*tail),[tx,ty]=point(q),f=i/samples,rr=radius(q),wiggle=Math.sin(i*2.3+t*19)*rr*f*.32;glow(tx+wiggle,ty+Math.cos(i*1.7+t*13)*rr*f*.25,rr*(1.3-f*.8),rr*(1.1-f*.7),opacity*(1-f)*tail*.55);}}
           glow(x,y,r*2.1*growth,r*2.1*growth,opacity*.48);
           for(let i=0;i<9;i++){const a=i*2.4+t*5,rr=r*(.28+.17*Math.sin(t*9+i*3));glow(x+Math.cos(a)*rr*growth,y+Math.sin(a)*rr*growth,r*growth*(.65+.18*Math.sin(i+t*11)),r*growth*.8,opacity*.73);}
           glow(x,y,r*.75*growth,r*.75*growth,opacity);
-        }else if(impact){const f=Math.max(0,Math.min(1,(elapsed-charge-flight)/impact)),a=(1-f)*opacity;glow(x,y,r*(1+f*4),r*(1+f*4),a*.85);for(let i=0;i<24;i++){const ang=i*2.39996,dist=r*(.5+f*(2+i%5*.65));glow(x+Math.cos(ang)*dist,y+Math.sin(ang)*dist,r*(.38-f*.24),r*(.38-f*.24),a*.8);}}
+        }else if(impact&&impactScale){const f=Math.max(0,Math.min(1,(local-flight)/impact)),a=(1-f)*opacity,ir=r*impactScale;glow(x,y,ir*(1+f*4),ir*(1+f*4),a*.85);for(let i=0;i<(count>4?12:24);i++){const ang=i*2.39996,dist=ir*(.5+f*(2+i%5*.65));glow(x+Math.cos(ang)*dist,y+Math.sin(ang)*dist,ir*(.38-f*.24),ir*(.38-f*.24),a*.8);}}
+        }
       };
-      const total=charge+flight+impact;
+      const total=charge+(count-1)*interval+flight+impact;
       const loop=now=>{if(stopped)return;if(!host.isConnected||now-start>=total){stop();return;}if(now-last>=1000/30){last=now;draw(now-start);}raf=requestAnimationFrame(loop);};
       if(!animate||reduced){stop();return;}
       const begin=()=>{if(stopped||!host.isConnected){stop();return;}start=performance.now();draw(0);raf=requestAnimationFrame(loop);endTimer=setTimeout(stop,total+100);};if(delay)timer=setTimeout(begin,delay);else begin();
