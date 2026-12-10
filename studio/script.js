@@ -15049,6 +15049,17 @@ function startInlineTextEdit(field='text',targetEl=null){
       if(selected.image?.src)card.append(desktopAction('粒子画像を外す',()=>change(()=>delete selected.image)));
       card.append(desktopDetailSelect('粒子の回転',[['on','ランダム回転'],['off','回転なし']],selected.rotation===false?'off':'on',v=>change(()=>{selected.rotation=v==='on';})));
     }
+    card.append(desktopDetailSelect('移動方式',[['legacy','従来（素材ごとの動き）'],['down','降下'],['up','上昇'],['side','方向指定・横流れ'],['burst','放射'],['inward','中心へ収束'],['orbit','旋回'],['float','浮遊']],selected.motion||'legacy',v=>change(()=>{if(v==='legacy')delete selected.motion;else selected.motion=v;})));
+    if(selected.motion&&selected.motion!=='legacy'){
+      card.append(desktopDetailSelect('発生位置',[['auto','移動方式に合わせる'],['all','画面全体'],['top','上端'],['bottom','下端'],['left','左端'],['right','右端'],['point','任意座標']],selected.emitter||'auto',v=>change(()=>{selected.emitter=v;})));
+      if(selected.emitter==='point'||['burst','inward','orbit'].includes(selected.motion)){
+        field('発生・中心 横位置（%）',selected.originX??50,0,100,1,v=>change(()=>{selected.originX=v;}));
+        field('発生・中心 縦位置（%）',selected.originY??50,0,100,1,v=>change(()=>{selected.originY=v;}));
+      }
+      if(selected.motion==='side')field('移動方向（°・右0／下90／左180／上270）',selected.direction??0,0,360,1,v=>change(()=>{selected.direction=v;}));
+      if(['down','up','side'].includes(selected.motion))field('方向のばらつき（°）',selected.spread??30,0,180,1,v=>change(()=>{selected.spread=v;}));
+      const motionNote=document.createElement('p');motionNote.className='manga-live-note';motionNote.textContent=selected.motion==='orbit'?'風の値を負にすると逆回転します。':selected.motion==='inward'&&selected.emitter==='point'?'収束では任意座標を中心にし、画面全体から発生します。':'素材と動きを独立して設定できます。';card.append(motionNote);
+    }
     field('密度（個）',selected.count??38,4,260,1,v=>change(()=>{selected.count=v;}));
     field('大きさ（%）',selected.size??100,20,300,1,v=>change(()=>{selected.size=v;}));
     field('速さ（%）',selected.speed??100,20,300,1,v=>change(()=>{selected.speed=v;}));
