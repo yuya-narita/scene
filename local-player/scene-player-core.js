@@ -4154,7 +4154,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       for(let i=index;i>=0;i--){
         const p=scenes[i]?.presentation;
         if(p?.environmentFlow==='stop')return null;
-        if(p?.environment?.kind==='fire')return i===index||p.environmentFlow==='carry'?{index:i,item:p.environment,carry:p.environmentFlow==='carry'}:null;
+        if(['fire','water'].includes(p?.environment?.kind))return i===index||p.environmentFlow==='carry'?{index:i,item:p.environment,carry:p.environmentFlow==='carry'}:null;
       }return null;
     }
     _syncSceneEnvironment(animate=true) {
@@ -4163,6 +4163,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       this._stopSceneEnvironment();if(!source||!this.els?.stage)return;
       this._spEnvironmentRun={document:this.document,index:source.index,carry:source.carry,animate};
       const item=source.item,stage=this.els.stage;
+      const water=item.kind==='water';
       const num=(v,d,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
       const mode=['pillar','ground','screen'].includes(item.mode)?item.mode:'ground';
       const tone=['orange','blue','violet','dark'].includes(item.tone)?item.tone:'orange';
@@ -4187,11 +4188,34 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const stop=()=>{if(stopped)return;stopped=true;clearTimeout(timer);clearTimeout(endTimer);cancelAnimationFrame(raf);host.remove();canvas.width=canvas.height=1;image=null;};this._spEnvironmentStop=stop;
       const draw=now=>{
         const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
-        const scale=Math.min(1,140/Math.max(w,h)),W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));
+        const scale=Math.min(1,(water?280:140)/Math.max(w,h)),W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));
         if(!image||canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;image=ctx.createImageData(W,H);}
         const elapsed=Math.max(0,now-startAt),t=reduced||!animate?1.3:elapsed/1000*speed;
         const gain=animate?Math.min(1,fade?elapsed/fade:1,duration&&fade?Math.max(0,(duration-elapsed)/fade):1):1;
         const data=image.data;data.fill(0);
+        if(water){
+          const rise=num(item.rise,2,0,30)*1000;
+          const initial=num(item.startLevel,0,0,150)/100;
+          const progress=(!animate||reduced||!rise)?1:clamp(elapsed/rise);
+          const level=item.mode==='flood'?initial+(height-initial)*progress:height;
+          const wave=num(item.wave,35,0,100)/100, foam=num(item.foam,65,0,100)/100;
+          const colors=({ocean:[[17,70,119],[35,164,211],[205,247,255]],clear:[[13,112,133],[63,207,220],[222,255,252]],murky:[[59,66,42],[126,135,79],[222,220,170]],magic:[[53,30,126],[119,96,238],[229,224,255]]})[item.tone]||[[17,70,119],[35,164,211],[205,247,255]];
+          if(level<=0){ctx.putImageData(image,0,0);return;}
+          for(let i=0;i<W;i++){
+            const x=(i+.5)/W,u=(x-cx)/width*2;if(Math.abs(u)>1)continue;
+            const edge=clamp((1-Math.abs(u))*16),amp=Math.min(level*.35,.035*wave);
+            const surface=base-level+amp*(Math.sin(x*18-t*2.3)+.46*Math.sin(x*43+t*1.6)+.18*Math.sin(x*91-t*3));
+            for(let j=Math.max(0,Math.floor(surface*H));j<Math.min(H,Math.ceil(base*H));j++){
+              const y=(j+.5)/H,depth=y-surface;if(depth<0)continue;
+              const d=clamp(depth/Math.max(.02,level)),rim=Math.exp(-depth*H*.65)*foam;
+              const ripple=Math.pow(Math.max(0,Math.sin(y*115+x*8+Math.sin(x*19-t)*1.8-t*3)),10)*Math.pow(Math.max(0,Math.sin(x*32+y*15+t)),2)*.22;
+              const shimmer=(noise(x*15+t*.25,y*18-t*.7)-.5)*.12;
+              const mix=clamp(.8-d*.65+shimmer),white=clamp(rim*.95+ripple*(1-d)*foam);
+              const idx=(j*W+i)*4;for(let c=0;c<3;c++){const col=colors[0][c]+(colors[1][c]-colors[0][c])*mix;data[idx+c]=col+(colors[2][c]-col)*white;}
+              data[idx+3]=Math.round(255*opacity*gain*edge*clamp(depth*H+0.3)*(.55+.35*d+.1*rim));
+            }
+          }ctx.putImageData(image,0,0);return;
+        }
         for(let j=0;j<H;j++){
           const v=(base-(j+.5)/H)/height;if(v<0||v>1.25)continue;
           const sway=(noise(v*2.8,t*.75)-.5)*turbulence*v*.8;
