@@ -14937,6 +14937,73 @@ function startInlineTextEdit(field='text',targetEl=null){
     };
     host.appendChild(manage);
   }
+  // Phase 8-D: copy only explicitly selected effect settings within this work.
+  function planSceneEffectCopy(source,target,kind,mode,uid){
+    const src=source?.presentation||{}, dst=target?.presentation||{}, patch={};
+    const copyList=(key,limit)=>{
+      const incoming=Array.isArray(src[key])?src[key]:[];
+      const existing=mode==='append'&&Array.isArray(dst[key])?dst[key]:[];
+      if(existing.length+incoming.length>limit)throw Error(`${key==='particles'?'パーティクル':'追加画像'}は1Scene ${limit}個までです。`);
+      patch[key]=[...existing,...incoming.map(item=>({...clone(item),id:uid()}))];
+    };
+    if(kind==='all'||kind==='images')copyList('additionalImages',30);
+    if(kind==='all'||kind==='particles'){
+      copyList('particles',8);
+      // Continuity belongs to the entire Scene; appending layers must not change it.
+      if(mode==='replace')patch.particleFlow=['carry','stop'].includes(src.particleFlow)?src.particleFlow:undefined;
+    }
+    if(kind==='shape')patch.textShape=src.text?.textShape?clone(src.text.textShape):undefined;
+    return patch;
+  }
+  function applySceneEffectCopy(target,patch){
+    const p=target.presentation ||= {};
+    for(const [key,value] of Object.entries(patch)){
+      if(key==='textShape'){
+        if(value!==undefined)(p.text ||= {}).textShape=value;
+        else if(p.text)delete p.text.textShape;
+      }else if(value===undefined||(Array.isArray(value)&&!value.length))delete p[key];
+      else p[key]=value;
+    }
+  }
+  function sceneEffectCopyCard(scene,rerender){
+    const card=document.createElement('details');card.className='desktop-live-card';
+    const summary=document.createElement('summary');summary.textContent='別Sceneから演出設定をコピー';card.append(summary);
+    const doc=workingDocument,scenes=doc?.scenes||[],index=scenes.indexOf(scene);
+    if(index<0||scenes.length<2){const note=document.createElement('p');note.textContent='コピーするには2つ以上のSceneが必要です。';card.append(note);return card;}
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='コピー元の素材・座標・演出時間も引き継ぎます。本文・背景・通常画像・通常音声は変更しません。';card.append(note);
+    const field=document.createElement('label');field.className='desktop-text-detail-field';field.append('コピー元のScene番号');
+    const input=document.createElement('input');input.type='number';input.min='1';input.max=String(scenes.length);input.step='1';input.dataset.historyIgnore='true';input.value=String(index>0?index:2);field.append(input);card.append(field);
+    let kind='all',mode='append';
+    card.append(desktopDetailSelect('コピーする内容',[['all','追加画像・同期SE＋パーティクル'],['images','追加画像・同期SE'],['particles','パーティクル'],['shape','描き文字加工のみ']],kind,v=>{kind=v;update();}));
+    const modeField=desktopDetailSelect('コピー方法',[['append','追加（既存設定を残す）'],['replace','置き換え（選択項目のみ）']],mode,v=>{mode=v;update();});card.append(modeField);
+    const status=document.createElement('p');status.className='manga-live-note';status.setAttribute('aria-live','polite');card.append(status);
+    const sourceIndex=()=>Number(input.value)-1;
+    const uid=()=>globalThis.crypto?.randomUUID?.()||'copied-effect-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+    const valid=()=>input.value!==''&&Number.isInteger(sourceIndex())&&sourceIndex()>=0&&sourceIndex()<scenes.length&&sourceIndex()!==index;
+    const button=desktopAction('このSceneにコピー',async()=>{
+      if(!valid()||workingDocument!==doc||mangaActive()||doc.scenes[index]!==scene||doc.scenes[selectedSceneIndex]!==scene)return;
+      const from=sourceIndex(),source=scenes[from],chosen=kind,method=kind==='shape'?'replace':mode;
+      let patch;try{patch=planSceneEffectCopy(source,scene,chosen,method,uid);}catch(e){appAlert(e.message);return;}
+      if(method==='replace'&&!await appConfirm(`Scene ${from+1} の選択項目で Scene ${index+1} の設定を置き換えますか？`,{confirmLabel:'置き換える'}))return;
+      if(workingDocument!==doc||mangaActive()||doc.scenes[index]!==scene||doc.scenes[from]!==source||doc.scenes[selectedSceneIndex]!==scene)return;
+      // Re-read current state after the asynchronous confirmation.
+      try{patch=planSceneEffectCopy(source,scene,chosen,method,uid);}catch(e){appAlert(e.message);return;}
+      captureUndo('Scene間の演出設定コピーを元に戻せます');applySceneEffectCopy(scene,patch);
+      scheduleDraftSave(40);refreshLivePlayer({preserveSheet:true,previewEntrance:false});rerender();
+    });card.append(button);
+    function update(){
+      modeField.hidden=kind==='shape';modeField.style.display=kind==='shape'?'none':'';button.disabled=true;
+      if(!valid()){status.textContent='現在のScene以外の有効な番号を入力してください。';return;}
+      const src=scenes[sourceIndex()]?.presentation||{},method=kind==='shape'?'replace':mode;
+      const a=src.additionalImages?.length||0,b=src.particles?.length||0;
+      status.textContent=kind==='shape'?`描き文字加工：${src.text?.textShape?'あり':'なし（コピーすると解除）'}`:`コピー元：画像 ${a}枚・粒子 ${b}個。${method==='replace'?'粒子を含む場合は継続・停止設定も置き換えます。':'継続・停止設定は変更しません。'}`;
+      if(method==='append'){const dst=scene.presentation||{};if((kind==='all'||kind==='images')&&(dst.additionalImages?.length||0)+a>30){status.textContent='追加画像は1Scene 30枚までです。';return;}if((kind==='all'||kind==='particles')&&(dst.particles?.length||0)+b>8){status.textContent='パーティクルは1Scene 8個までです。';return;}}
+      if(method==='append'&&!((kind==='all'&&(a||b))||(kind==='images'&&a)||(kind==='particles'&&b))){status.textContent+=' 追加できる素材がありません。';return;}
+      button.disabled=false;
+    }
+    for(const control of card.querySelectorAll('input,select'))control.dataset.historyIgnore='true';
+    input.addEventListener('input',update);update();return card;
+  }
   const sceneParticleSelection=new WeakMap();
   function sceneParticlesCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='パーティクル（任意）';card.append(summary);
@@ -19283,7 +19350,7 @@ function openDesktopTextDetail(){
     panes.effect.appendChild(rpgDisclosure);
     if(!inlineExistingDetail('background',panes.background))panes.background.appendChild(bgCard);
     panes.image.appendChild(sceneImageCard);
-    if(!mangaActive())panes.image.append(additionalImagesCard(scene,()=>renderDesktopLivePanel()),sceneParticlesCard(scene,()=>renderDesktopLivePanel()));
+    if(!mangaActive())panes.image.append(additionalImagesCard(scene,()=>renderDesktopLivePanel()),sceneParticlesCard(scene,()=>renderDesktopLivePanel()),sceneEffectCopyCard(scene,()=>renderDesktopLivePanel()));
     if(!inlineExistingDetail('audio',panes.audio))panes.audio.appendChild(audioCard);
     const timingPanel=buildDesktopTimingPanel();
     if(timingPanel)panes.timing.appendChild(timingPanel);
@@ -20267,7 +20334,7 @@ function openDesktopTextDetail(){
           if(current.bundleLayout==='ring'&&sceneImagePages(current).length>1)[opts,rounded,shadow].forEach(field=>field.style.display='none');
           liveEditSheetBody.append(opts,rounded,shadow,tapAction,pageCount);if(sceneImagePages(current).length>1)liveEditSheetBody.append(pageDirection);if((current.tapAction||((current.fullscreen===false)?'none':'fullscreen'))==='viewRec')liveEditSheetBody.append(makeViewRecAuthoringField(current,data=>{captureUndo('VIEW RECの記録を元に戻せます');saveSceneImageViewPoints(p.image,data);scheduleDraftSave(40);refreshLivePlayer();renderMobileSceneImagePanel();}));liveEditSheetBody.append(alt,caption);
         }
-        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel),sceneParticlesCard(scene,renderMobileSceneImagePanel));
+        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel),sceneParticlesCard(scene,renderMobileSceneImagePanel),sceneEffectCopyCard(scene,renderMobileSceneImagePanel));
       };
       installVisualHeaderTabs('background');
       const actions=document.createElement('div');actions.className='live-edit-choice-row';
