@@ -15064,9 +15064,21 @@ function startInlineTextEdit(field='text',targetEl=null){
       if(selected.motion==='warp')field('ワープ光跡（%）',selected.depthTrail??100,0,200,1,v=>change(()=>{selected.depthTrail=v;}));
       const motionNote=document.createElement('p');motionNote.className='manga-live-note';motionNote.textContent=depthMotion?'中心座標を消失点として、遠近に応じて粒子を拡縮します。':['orbit','spiralIn','spiralOut'].includes(selected.motion)?'風の値を負にすると逆回転します。':['inward','spiralIn'].includes(selected.motion)&&selected.emitter==='point'?'収束では任意座標を中心にし、画面全体から発生します。':'素材と動きを独立して設定できます。';card.append(motionNote);
     }
-    field('密度（個）',selected.count??38,4,260,1,v=>change(()=>{selected.count=v;}));
+    field('密度（個）',selected.count??38,1,260,1,v=>change(()=>{selected.count=v;}));
     field('大きさ（%）',selected.size??100,20,300,1,v=>change(()=>{selected.size=v;}));
-    field('速さ（%）',selected.speed??100,20,2000,1,v=>change(()=>{selected.speed=v;}));
+    field('速さ（%）',selected.speed??100,1,2000,1,v=>change(()=>{selected.speed=v;}));
+    field('加速度（%・負で減速）',selected.acceleration??0,-95,400,1,v=>change(()=>{selected.acceleration=v;}));
+    field('開始サイズ倍率（%）',selected.startScale??100,0,300,1,v=>change(()=>{selected.startScale=v;}));
+    field('終了サイズ倍率（%）',selected.endScale??100,0,300,1,v=>change(()=>{selected.endScale=v;}));
+    field('残像の長さ（秒・0でなし）',selected.trail??0,0,1,.05,v=>change(()=>{selected.trail=v;}));
+    if((selected.trail??0)>0)field('残像の透明度（%）',selected.trailOpacity??50,0,100,1,v=>change(()=>{selected.trailOpacity=v;}));
+    card.append(desktopDetailSelect('発生方式',[['continuous','連続発生（従来）'],['once','一斉発生（1回）'],['interval','間欠発生（繰り返し）']],selected.emission||'continuous',v=>change(()=>{if(v==='continuous')delete selected.emission;else selected.emission=v;})));
+    if(selected.emission==='interval')field('発生間隔（秒）',selected.interval??3,.1,60,.1,v=>change(()=>{selected.interval=v;}));
+    if(selected.emission==='once'||selected.emission==='interval'||(selected.acceleration??0)!==0||(selected.startScale??100)!==100||(selected.endScale??100)!==100||(selected.trail??0)>0||selected.life!=null){
+      field('粒子の寿命（秒）',selected.life??3,.1,30,.1,v=>change(()=>{selected.life=v;}));
+      const lifeNote=document.createElement('p');lifeNote.className='manga-live-note';lifeNote.textContent='寿命の間に速度・サイズが変化します。間欠発生では間隔ごとに粒子を入れ替えます。';card.append(lifeNote);
+      card.append(desktopAction('追加演出を初期化',()=>change(()=>{for(const key of ['acceleration','startScale','endScale','trail','trailOpacity','emission','life','interval'])delete selected[key];})));
+    }
     field('透明度（%）',selected.opacity??55,0,100,1,v=>change(()=>{selected.opacity=v;}));
     field('流れ・風（%）',selected.drift??0,-100,100,1,v=>change(()=>{selected.drift=v;}));
     field('開始遅延（秒）',(selected.delay||0)/1000,0,30,.1,v=>change(()=>{selected.delay=Math.round(v*1000);}));

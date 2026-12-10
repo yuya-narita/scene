@@ -4143,6 +4143,7 @@ function makeParticle(spec,w,h){
   else if(spec.kind==='sakura'||spec.kind==='custom'){p.size=(6+Math.random()*10)*spec.size*(spec.kind==='custom'?2:1);p.vy=(22+Math.random()*34)*spec.speed;p.vx=(spec.drift*90)+(Math.random()-.5)*38;p.rot=Math.random()*Math.PI*2;}
   else if(spec.kind==='sparkle'){p.size=(1.5+Math.random()*4.5)*spec.size;p.vy=(4+Math.random()*8)*spec.speed;p.vx=(Math.random()-.5)*8+spec.drift*10;p.phase=Math.random()*Math.PI*2;}
   else {p.size=(1.5+Math.random()*5.5)*spec.size;p.vy=(18+Math.random()*48)*spec.speed;p.vx=(Math.random()-.5)*12+spec.drift*28;p.phase=Math.random()*Math.PI*2;}
+  if(spec.speed<.2)p.vx*=spec.speed/.2;
   return p;
 }
 
@@ -4157,6 +4158,7 @@ function projectDepth(p,s,w,h){
   p.depthAlpha=Math.max(0,Math.min(1,(p.depthZ-.25)*5,(5-p.depthZ)*2));
 }
 function spawnDepth(p,s,w,h,initial){
+  p.spawnSerial=(p.spawnSerial||0)+1;
   const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*Math.max(w,h)*.85*s.depthSpread;
   p.depthX=Math.cos(a)*r;p.depthY=Math.sin(a)*r;
   p.depthZ=initial?.25+Math.random()*4.75:s.motion==='depthBack'?.25:5;
@@ -4166,6 +4168,7 @@ function spawnDepth(p,s,w,h,initial){
 }
 function spawnMotion(p,s,w,h,initial=false){
   if(isDepthMotion(s.motion))return spawnDepth(p,s,w,h,initial);
+  p.spawnSerial=(p.spawnSerial||0)+1;
   const rand=Math.random, m=s.motion, e=s.emitter;
   const cx=s.originX*w,cy=s.originY*h, margin=24;
   const angle=s.direction*Math.PI/180;
@@ -4198,6 +4201,7 @@ function spawnMotion(p,s,w,h,initial=false){
 }
 function stepMotion(p,s,w,h,dt,now){
   const t=dt/1000,cx=s.originX*w,cy=s.originY*h,m=s.motion;
+  const windFactor=Math.min(1,s.speed/.2);
   if(isDepthMotion(m)){
     p.depthPrevX=p.x;p.depthPrevY=p.y;
     p.depthZ+=(m==='depthBack'?1:-1)*p.depthSpeed*t;
@@ -4221,7 +4225,7 @@ function stepMotion(p,s,w,h,dt,now){
     const amplitude=Math.max(2,Math.min(80,Math.min(w,h)*.055))*s.zigzagStrength;
     p.zigPhase=(p.zigPhase+dist/Math.max(12,Math.min(w,h)*.10))%2;
     const offset=(1-2*Math.abs(p.zigPhase-1))*amplitude;
-    p.zigX+=(Math.cos(a)*dist+s.drift*18*t);p.zigY+=Math.sin(a)*dist;
+    p.zigX+=(Math.cos(a)*dist+s.drift*18*windFactor*t);p.zigY+=Math.sin(a)*dist;
     p.x=p.zigX-Math.sin(a)*offset;p.y=p.zigY+Math.cos(a)*offset;
     p.vx=(p.x-ox)/t;p.vy=(p.y-oy)/t;
   }else if(m==='inward'){
@@ -4230,9 +4234,9 @@ function stepMotion(p,s,w,h,dt,now){
     p.vx=dx/d*p.motionSpeed;p.vy=dy/d*p.motionSpeed;p.x+=p.vx*t;p.y+=p.vy*t;
   }else if(m==='float'){
     p.vx=Math.cos(now/1700+p.seed)*p.motionSpeed*.35;p.vy=Math.sin(now/2100+p.seed)*p.motionSpeed*.35;
-    p.x+=(p.vx+s.drift*18)*t;p.y+=p.vy*t;
-  }else{p.x+=(p.vx+s.drift*18)*t;p.y+=p.vy*t;}
-  if(m!=='orbit'&&(p.x<-80||p.x>w+80||p.y<-80||p.y>h+80||p.motionAge>p.motionLife))spawnMotion(p,s,w,h);
+    p.x+=(p.vx+s.drift*18*windFactor)*t;p.y+=p.vy*t;
+  }else{p.x+=(p.vx+s.drift*18*windFactor)*t;p.y+=p.vy*t;}
+  if(m!=='orbit'&&(p.x<-80||p.x>w+80||p.y<-80||p.y>h+80||(!s.enhanced&&s.speed>=.2&&p.motionAge>p.motionLife)))spawnMotion(p,s,w,h);
 }
 function paintDepth(ctx,p,s,sprite,now,dt){
   if(p.depthAlpha<=0)return;
@@ -4261,13 +4265,81 @@ function paintMotion(ctx,p,s,sprite,now,dt){
   else {ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();}ctx.restore();
 }
 
+// Phase 8-C-4C: opt-in lifecycle, time scaling, bounded artwork afterimages.
+function initParticleLife(p,s,initial){
+  p.fxAge=initial&&s.emission==='continuous'?Math.random()*s.life:0;
+  p.fxDead=false;p.fxTrail=[];p.fxSample=0;
+  return p;
+}
+function newParticleLife(s,w,h,initial=false){
+  const p=makeParticle(s,w,h);
+  if(s.motion!=='legacy')spawnMotion(p,s,w,h,initial&&s.emission==='continuous');
+  else if(!initial||s.emission!=='continuous'){
+    p.x=Math.random()*w;p.y=s.emission==='continuous'?-20:Math.random()*h;
+  }
+  return initParticleLife(p,s,initial);
+}
+function advanceParticleLife(p,s,w,h,dt,now){
+  if(p.fxDead)return;
+  const progress=Math.min(1,p.fxAge/s.life);
+  const rate=Math.max(.05,1+s.acceleration*progress);
+  const serial=p.spawnSerial;
+  p.fxAge+=dt/1000;
+  let expired=p.fxAge>=s.life;
+  if(!expired){
+    if(s.motion==='legacy'){
+      p.x+=p.vx*dt*rate/1000;p.y+=p.vy*dt*rate/1000;
+      expired=p.y-(p.size||p.length||1)>h+24||p.x<-80||p.x>w+80;
+    }else{
+      stepMotion(p,s,w,h,dt*rate,now);
+      expired=p.spawnSerial!==serial;
+    }
+  }
+  if(expired){
+    if(s.emission!=='continuous'){p.fxDead=true;p.fxTrail.length=0;return;}
+    if(p.spawnSerial!==serial)initParticleLife(p,s,false);
+    else Object.assign(p,newParticleLife(s,w,h,false));
+  }
+}
+function paintParticleLife(ctx,p,s,sprite,now,dt){
+  if(p.fxDead)return;
+  const progress=Math.min(1,p.fxAge/s.life);
+  const scale=s.startScale+(s.endScale-s.startScale)*progress;
+  const depth=isDepthMotion(s.motion);
+  // Store projected snapshots at a bounded rate, with at most four ghosts.
+  if(s.trail>0&&now>=p.fxSample){
+    p.fxSample=now+Math.max(16,s.trail*1000/4);
+    p.fxTrail.push({x:p.x,y:p.y,size:(p.size||1)*scale*(depth?p.depthScale:1),length:(p.length||1)*scale*(depth?p.depthScale:1),vx:depth?p.x-p.depthPrevX:p.vx,vy:depth?p.y-p.depthPrevY:p.vy,rot:p.rot,phase:p.phase,spin:p.spin,alpha:depth?p.depthAlpha:1,time:now});
+    if(p.fxTrail.length>5)p.fxTrail.shift();
+  }
+  if(s.trail>0){
+    for(const ghost of p.fxTrail){
+      const age=(now-ghost.time)/1000;
+      if(age<=0||age>s.trail)continue;
+      const opacity=s.opacity;s.opacity=opacity*s.trailOpacity*ghost.alpha*(1-age/s.trail);
+      try{paintMotion(ctx,ghost,s,sprite,now,0);}finally{s.opacity=opacity;}
+    }
+  }
+  if(scale<=0)return;
+  const size=p.size,length=p.length;
+  p.size=(size||1)*scale;p.length=(length||1)*scale;
+  try{if(depth)paintDepth(ctx,p,s,sprite,now,dt);else paintMotion(ctx,p,s,sprite,now,dt);}
+  finally{p.size=size;p.length=length;}
+}
+
       for(const item of valid){
         const kind=item.kind;
-        const spec={kind,count:Math.round(num(item.count,kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,4,260)),size:num(item.size,100,20,300)/100,speed:num(item.speed,100,20,2000)/100,opacity:num(item.opacity,55,0,100)/100,drift:num(item.drift,kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,-100,100)/100,delay:num(item.delay,0,0,30000),duration:num(item.duration,0,0,120000),rotation:item.rotation!==false};
+        const spec={kind,count:Math.round(num(item.count,kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,1,260)),size:num(item.size,100,20,300)/100,speed:num(item.speed,100,1,2000)/100,opacity:num(item.opacity,55,0,100)/100,drift:num(item.drift,kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,-100,100)/100,delay:num(item.delay,0,0,30000),duration:num(item.duration,0,0,120000),rotation:item.rotation!==false};
         spec.motion=['down','up','side','burst','inward','orbit','float','spiralIn','spiralOut','zigzag','depthForward','depthBack','warp'].includes(item.motion)?item.motion:'legacy';
         spec.emitter=['auto','all','top','bottom','left','right','point'].includes(item.emitter)?item.emitter:'auto';
         spec.originX=num(item.originX,50,0,100)/100;spec.originY=num(item.originY,50,0,100)/100;
         spec.direction=num(item.direction,0,0,360);spec.spread=num(item.spread,30,0,180);spec.zigzagStrength=num(item.zigzagStrength,100,0,200)/100;spec.depthSpread=num(item.depthSpread,100,20,200)/100;spec.depthTrail=num(item.depthTrail,100,0,200)/100;
+        spec.acceleration=num(item.acceleration,0,-95,400)/100;
+        spec.startScale=num(item.startScale,100,0,300)/100;spec.endScale=num(item.endScale,100,0,300)/100;
+        spec.trail=num(item.trail,0,0,1);spec.trailOpacity=num(item.trailOpacity,50,0,100)/100;
+        spec.emission=['once','interval'].includes(item.emission)?item.emission:'continuous';
+        spec.life=num(item.life,3,.1,30);spec.interval=num(item.interval,3,.1,60);
+        spec.enhanced=spec.acceleration!==0||spec.startScale!==1||spec.endScale!==1||spec.trail>0||spec.emission!=='continuous'||item.life!=null;
         if(!spec.opacity||(kind==='custom'&&!item.image?.src))continue;
         let sprite=null;if(kind==='custom'){sprite=new Image();sprite.decoding='async';}
         const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='sp-scene-particles';host.setAttribute('aria-hidden','true');
@@ -4275,14 +4347,23 @@ function paintMotion(ctx,p,s,sprite,now,dt){
         Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});canvas.width=canvas.height=1;host.append(canvas);
         if(item.front)stage.append(host);else stage.insertBefore(host,this.els.scenes?.parentNode===stage?this.els.scenes:stage.firstChild);
         const ctx=canvas.getContext('2d');if(!ctx){host.remove();continue;}
-        const state={raf:0,timer:0,endTimer:0,last:0,particles:[],w:0,h:0,resizeDirty:true,observer:null,stopped:false};
-        const resize=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;if(w===state.w&&h===state.h)return;state.w=w;state.h=h;const dpr=Math.min(2,globalThis.devicePixelRatio||1,Math.sqrt(1000000/(w*h)));canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);state.particles=Array.from({length:spec.count},()=>{const p=makeParticle(spec,w,h);return spec.motion==='legacy'?p:spawnMotion(p,spec,w,h,true);});};
+        const state={raf:0,timer:0,endTimer:0,last:0,particles:[],w:0,h:0,resizeDirty:true,observer:null,stopped:false,cycle:0};
+        const resize=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;if(w===state.w&&h===state.h)return;const oldW=state.w,oldH=state.h;state.w=w;state.h=h;const dpr=Math.min(2,globalThis.devicePixelRatio||1,Math.sqrt(1000000/(w*h)));canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);if(spec.enhanced&&state.particles.length){
+          const sx=w/oldW,sy=h/oldH;
+          for(const p of state.particles){p.x*=sx;p.y*=sy;if(isDepthMotion(spec.motion)){p.depthX*=sx;p.depthY*=sy;projectDepth(p,spec,w,h);p.depthPrevX=p.x;p.depthPrevY=p.y;}if(p.zigX!=null){p.zigX*=sx;p.zigY*=sy;}if(p.orbitRadius!=null)p.orbitRadius*=Math.min(sx,sy);p.fxTrail.length=0;}
+        }else state.particles=Array.from({length:spec.count},()=>{if(spec.enhanced)return newParticleLife(spec,w,h,true);const p=makeParticle(spec,w,h);return spec.motion==='legacy'?p:spawnMotion(p,spec,w,h,true);});};
         const reset=p=>{Object.assign(p,makeParticle(spec,state.w,state.h));p.y=-20-Math.random()*Math.max(40,state.h*.2);};
-  const draw=(now)=>{if(!state.observer||state.resizeDirty){resize();state.resizeDirty=false;}if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';for(const p of state.particles){if(spec.motion!=='legacy'){stepMotion(p,spec,state.w,state.h,dt,now);if(isDepthMotion(spec.motion))paintDepth(ctx,p,spec,sprite,now,dt);else paintMotion(ctx,p,spec,sprite,now,dt);continue;}if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${spec.opacity*0.73})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='custom'){p.x+=p.vx*dt/1000+Math.sin(now/1000+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;if(sprite?.complete&&sprite.naturalWidth){const scale=p.size/Math.max(sprite.naturalWidth,sprite.naturalHeight),w=sprite.naturalWidth*scale,h=sprite.naturalHeight*scale;ctx.save();ctx.translate(p.x,p.y);if(spec.rotation)ctx.rotate(p.rot);ctx.globalAlpha=spec.opacity;ctx.drawImage(sprite,-w/2,-h/2,w,h);ctx.restore();}if(p.y-p.size>state.h+18||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12;p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
+  const draw=(now)=>{if(!state.observer||state.resizeDirty){resize();state.resizeDirty=false;}if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';
+    if(spec.enhanced){
+      if(spec.emission==='interval'&&animate){state.cycle+=dt/1000;if(state.cycle>=spec.interval){state.cycle%=spec.interval;state.particles=Array.from({length:spec.count},()=>newParticleLife(spec,state.w,state.h,false));}}
+      for(const p of state.particles){if(animate)advanceParticleLife(p,spec,state.w,state.h,dt,now);paintParticleLife(ctx,p,spec,sprite,now,dt);}
+      return;
+    }
+    for(const p of state.particles){if(spec.motion!=='legacy'){stepMotion(p,spec,state.w,state.h,dt,now);if(isDepthMotion(spec.motion))paintDepth(ctx,p,spec,sprite,now,dt);else paintMotion(ctx,p,spec,sprite,now,dt);continue;}if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${spec.opacity*0.73})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='custom'){p.x+=p.vx*dt/1000+Math.sin(now/1000+p.seed)*.18*Math.min(1,spec.speed/.2);p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;if(sprite?.complete&&sprite.naturalWidth){const scale=p.size/Math.max(sprite.naturalWidth,sprite.naturalHeight),w=sprite.naturalWidth*scale,h=sprite.naturalHeight*scale;ctx.save();ctx.translate(p.x,p.y);if(spec.rotation)ctx.rotate(p.rot);ctx.globalAlpha=spec.opacity;ctx.drawImage(sprite,-w/2,-h/2,w,h);ctx.restore();}if(p.y-p.size>state.h+18||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18*Math.min(1,spec.speed/.2);p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12*Math.min(1,spec.speed/.2);p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
   };
         const stop=()=>{if(state.stopped)return;state.stopped=true;clearTimeout(state.timer);clearTimeout(state.endTimer);if(sprite){sprite.onload=sprite.onerror=null;sprite.removeAttribute('src');sprite=null;}cancelAnimationFrame(state.raf);state.observer?.disconnect();state.observer=null;state.particles.length=0;canvas.width=canvas.height=1;host.remove();};
         stops.push(stop);
-        const loop=now=>{if(state.stopped)return;if(!host.isConnected){stop();return;}draw(now);state.raf=requestAnimationFrame(loop);};
+        const loop=now=>{if(state.stopped)return;if(!host.isConnected){stop();return;}draw(now);if(spec.emission==='once'&&state.particles.length&&state.particles.every(p=>p.fxDead)){stop();return;}state.raf=requestAnimationFrame(loop);};
         const start=()=>{if(state.stopped)return;if(!host.isConnected){stop();return;}if(animate&&typeof ResizeObserver==='function'){state.observer=new ResizeObserver(()=>{state.resizeDirty=true;});state.observer.observe(host);}resize();if(animate){if(spec.duration)state.endTimer=setTimeout(stop,spec.duration);state.raf=requestAnimationFrame(loop);}else draw(performance.now());};
         const ready=()=>{if(state.stopped)return;if(animate&&spec.delay)state.timer=setTimeout(start,spec.delay);else start();};
         if(sprite){sprite.onload=()=>{if(sprite?.naturalWidth)ready();else stop();};sprite.onerror=stop;sprite.src=item.image.src;}else ready();
