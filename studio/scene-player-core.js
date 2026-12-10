@@ -4173,7 +4173,9 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           if(level<=0){ctx.putImageData(image,0,0);return;}
           for(let i=0;i<W;i++){
             const x=(i+.5)/W,u=(x-cx)/width*2;if(Math.abs(u)>1)continue;
-            const edge=clamp((1-Math.abs(u))*16),amp=Math.min(level*.35,.035*wave);
+            // Fade only at an authored boundary inside the viewport, not at the screen edge.
+            const left=cx-width/2,right=cx+width/2;
+            const edge=Math.min(left>0?clamp((x-left)*32/width):1,right<1?clamp((right-x)*32/width):1),amp=Math.min(level*.35,.035*wave);
             const surface=base-level+amp*(Math.sin(x*18-t*2.3)+.46*Math.sin(x*43+t*1.6)+.18*Math.sin(x*91-t*3));
             for(let j=Math.max(0,Math.floor(surface*H));j<Math.min(H,Math.ceil(base*H));j++){
               const y=(j+.5)/H,depth=y-surface;if(depth<0)continue;
@@ -4191,7 +4193,11 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           const sway=(noise(v*2.8,t*.75)-.5)*turbulence*v*.8;
           for(let i=0;i<W;i++){
             const u=((i+.5)/W-cx)/width*2;
-            const envelope=mode==='pillar'?1-Math.abs(u+sway)/(Math.max(.14,1-v*.75)):1-Math.max(0,Math.abs(u+sway)-.65)/.35;
+            // For a field reaching a viewport edge, extend the flame envelope beyond it.
+            // Keep the authored width and noise coordinates unchanged.
+            const left=cx-width/2,right=cx+width/2,shifted=u+sway;
+            const envelopeU=mode==='pillar'?shifted:Math.max(left<=0?-.65:-Infinity,Math.min(right>=1?.65:Infinity,shifted));
+            const envelope=mode==='pillar'?1-Math.abs(envelopeU)/(Math.max(.14,1-v*.75)):1-Math.max(0,Math.abs(envelopeU)-.65)/.35;
             if(envelope<=0)continue;
             const x=u*4.2+(noise(u*2,v*3-t)-.5)*turbulence*1.7,y=v*4.4-t*2.3;
             const n=noise(x,y)*.55+noise(x*2.1,y*2.1)*.30+noise(x*4.3,y*4.3)*.15;
