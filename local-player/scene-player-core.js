@@ -2396,7 +2396,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _resetPresentationRuntime(keepParticles=false) {
-      if(!keepParticles)this._stopSceneParticles();
+      if(!keepParticles){this._stopSceneParticles();this._stopSceneEnvironment();}
       if(this._spAdditionalImages){for(const timer of this._spAdditionalImages._effectTimers||[])clearTimeout(timer);this._spAdditionalImages.remove();this._spAdditionalImages=null;}
       this._clearPresentationTimers();
       this._stopTyping(false);
@@ -3411,7 +3411,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if(this.els.coverTitle){const title=coverValue('title',this.document.title||'');this.els.coverTitle.textContent=title;this.els.coverTitle.hidden=Boolean(logoSrc)||!coverVisible('title',title);}
       if(this.els.coverSubtitle){const sub=coverValue('subtitle',this.document.metadata?.subtitle||this.document.subtitle||'');this.els.coverSubtitle.textContent=sub;this.els.coverSubtitle.hidden=!coverVisible('subtitle',sub);}
       this.els.cover.dataset.startTrigger='tap';
-      this._stopSceneParticles();
+      this._stopSceneParticles();this._stopSceneEnvironment();
       this.els.cover.hidden=false;
       this.host.classList.add('sp-cover-open');
       return true;
@@ -4100,6 +4100,75 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
 
+    // Phase 8-C-5A: independent environment layer; bounded procedural flame field.
+    _stopSceneEnvironment() {
+      const stop=this._spEnvironmentStop;this._spEnvironmentStop=null;this._spEnvironmentRun=null;if(stop)stop();
+    }
+    _resolveSceneEnvironmentSource(index=this.index) {
+      const scenes=this.document?.scenes||[];
+      for(let i=index;i>=0;i--){
+        const p=scenes[i]?.presentation;
+        if(p?.environmentFlow==='stop')return null;
+        if(p?.environment?.kind==='fire')return i===index||p.environmentFlow==='carry'?{index:i,item:p.environment,carry:p.environmentFlow==='carry'}:null;
+      }return null;
+    }
+    _syncSceneEnvironment(animate=true) {
+      const source=this._resolveSceneEnvironmentSource(),run=this._spEnvironmentRun;
+      if(source?.carry&&run?.carry&&run.document===this.document&&run.index===source.index&&run.animate===animate&&this._audioRenderMode==='advance')return;
+      this._stopSceneEnvironment();if(!source||!this.els?.stage)return;
+      this._spEnvironmentRun={document:this.document,index:source.index,carry:source.carry,animate};
+      const item=source.item,stage=this.els.stage;
+      const num=(v,d,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
+      const mode=['pillar','ground','screen'].includes(item.mode)?item.mode:'ground';
+      const tone=['orange','blue','violet','dark'].includes(item.tone)?item.tone:'orange';
+      const opacity=num(item.opacity,85,0,100)/100;if(!opacity)return;
+      const cx=num(item.x,50,0,100)/100,base=num(item.y,100,0,100)/100;
+      const width=num(item.width,mode==='pillar'?35:100,5,200)/100,height=num(item.height,mode==='screen'?100:mode==='pillar'?65:35,5,150)/100;
+      const speed=num(item.speed,100,1,300)/100,turbulence=num(item.turbulence,65,0,100)/100;
+      const delay=num(item.delay,0,0,30)*1000,duration=num(item.duration,0,0,120)*1000,fade=num(item.fade,0.5,0,5)*1000;
+      const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='sp-scene-environment';host.setAttribute('aria-hidden','true');
+      Object.assign(host.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none',zIndex:item.front?'82':'auto',visibility:'hidden'});
+      Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});host.append(canvas);
+      const ctx=canvas.getContext('2d');if(!ctx)return;
+      if(item.front)stage.append(host);else stage.insertBefore(host,this.els.scenes?.parentNode===stage?this.els.scenes:stage.firstChild);
+      // Low resolution field, smooth hardware scaling, fixed memory and 24 fps cap.
+      const palette={orange:[[57,8,2],[198,31,4],[255,115,8],[255,211,61],[255,251,206]],blue:[[5,13,55],[17,56,180],[30,150,255],[118,226,255],[226,252,255]],violet:[[32,3,50],[96,12,158],[184,45,239],[235,128,255],[255,230,255]],dark:[[8,5,13],[28,13,40],[66,27,80],[130,45,139],[222,105,230]]}[tone];
+      const table=new Float32Array(4096);let seed=71391;for(let i=0;i<table.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;table[i]=seed/4294967296;}
+      const hash=(u,v)=>table[(Math.imul(u,374761393)^Math.imul(v,668265263))&4095];
+      const noise=(x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const at=hash;const p=at(ix,iy),q=at(ix,iy+1);return p+(at(ix+1,iy)-p)*a+(q+(at(ix+1,iy+1)-q)*a-p-(at(ix+1,iy)-p)*a)*b;};
+      const clamp=v=>Math.max(0,Math.min(1,v));
+      let raf=0,timer=0,endTimer=0,stopped=false,startAt=0,last=-Infinity,image=null;
+      const stop=()=>{if(stopped)return;stopped=true;clearTimeout(timer);clearTimeout(endTimer);cancelAnimationFrame(raf);host.remove();canvas.width=canvas.height=1;image=null;};this._spEnvironmentStop=stop;
+      const draw=now=>{
+        const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
+        const scale=Math.min(1,140/Math.max(w,h)),W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));
+        if(!image||canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;image=ctx.createImageData(W,H);}
+        const elapsed=Math.max(0,now-startAt),t=reduced||!animate?1.3:elapsed/1000*speed;
+        const gain=animate?Math.min(1,fade?elapsed/fade:1,duration&&fade?Math.max(0,(duration-elapsed)/fade):1):1;
+        const data=image.data;data.fill(0);
+        for(let j=0;j<H;j++){
+          const v=(base-(j+.5)/H)/height;if(v<0||v>1.25)continue;
+          const sway=(noise(v*2.8,t*.75)-.5)*turbulence*v*.8;
+          for(let i=0;i<W;i++){
+            const u=((i+.5)/W-cx)/width*2;
+            const envelope=mode==='pillar'?1-Math.abs(u+sway)/(Math.max(.14,1-v*.75)):1-Math.max(0,Math.abs(u+sway)-.65)/.35;
+            if(envelope<=0)continue;
+            const x=u*4.2+(noise(u*2,v*3-t)-.5)*turbulence*1.7,y=v*4.4-t*2.3;
+            const n=noise(x,y)*.55+noise(x*2.1,y*2.1)*.30+noise(x*4.3,y*4.3)*.15;
+            const field=(1-v)*.93+(n-.48)*(.5+turbulence*.95)+Math.min(1,envelope)*.24-.18;
+            const a=clamp(field*4.6)*clamp(envelope*5)*clamp((1.18-v)*5);if(a<=.005)continue;
+            const heat=clamp(field*1.55)*4,k=Math.min(3,Math.floor(heat)),f=heat-k,idx=(j*W+i)*4;
+            for(let c=0;c<3;c++)data[idx+c]=palette[k][c]+(palette[k+1][c]-palette[k][c])*f;
+            data[idx+3]=Math.round(a*opacity*gain*255);
+          }
+        }ctx.putImageData(image,0,0);
+      };
+      const loop=now=>{if(stopped)return;if(!host.isConnected){stop();return;}if(now-last>=1000/24){last=now;draw(now);}raf=requestAnimationFrame(loop);};
+      const start=()=>{if(stopped)return;if(!host.isConnected){stop();return;}host.style.visibility='visible';startAt=performance.now();if(animate&&duration)endTimer=setTimeout(stop,duration);if(animate)raf=requestAnimationFrame(loop);else draw(startAt);};
+      if(animate&&delay)timer=setTimeout(start,delay);else start();
+    }
+
     _stopSceneParticles() {
       const layers=this._spParticleLayers||[];this._spParticleLayers=[];this._spParticleRun=null;
       for(const stop of layers)stop();
@@ -4466,6 +4535,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
       const active = scenes[this._simultaneousBounds(this.index).start];
       this._renderAdditionalImages(scenes[this.index], true && this._audioRenderMode!=='cover', (this._audioRenderMode==='advance'||this._audioRenderMode==='load'));
       this._syncSceneParticles(this._audioRenderMode!=='cover');
+      this._syncSceneEnvironment(this._audioRenderMode!=='cover');
 
       // Spatial/audio Scene boundary guard.
       // Commit this synchronously on arrival so a rapid second tap cannot pass

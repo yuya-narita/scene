@@ -15037,6 +15037,77 @@ function startInlineTextEdit(field='text',targetEl=null){
   const sceneParticleSelection=new WeakMap();
   // Phase 8-C-4F: editor-only disclosure state; never written to .scene.
   const sceneParticleDisclosure=new WeakMap();
+  // Phase 8-C-4G: local author library. Store image bytes, never transient blob URLs.
+  const sceneParticleGroupBuiltins=[
+    {id:'thunder',name:'雷魔法・収束から放電',layers:[{kind:'rain',motion:'inward',count:38,size:100,speed:180,opacity:70,delay:0,duration:1500},{kind:'sparkle',motion:'lightning',lightningMode:'radial',lightningBolts:5,lightningBranches:3,lightningRepeat:'once',lightningFlash:.35,opacity:95,delay:1500,duration:600},{kind:'sparkle',motion:'burst',count:45,speed:260,opacity:80,emission:'once',life:1.1,endScale:0,delay:1600,duration:1300}]},
+    {id:'storm',name:'雷雨・豪雨と落雷',layers:[{kind:'rain',count:100,size:110,speed:300,opacity:65,drift:-35},{kind:'sparkle',motion:'lightning',originY:0,lightningTargetY:100,lightningBranches:4,lightningPeriod:4,lightningFlash:.25,opacity:95,delay:1300}]},
+    {id:'magic',name:'魔力解放・螺旋から爆発',layers:[{kind:'sparkle',motion:'spiralIn',count:55,speed:240,acceleration:100,trail:.15,opacity:85,delay:0,duration:1800},{kind:'sparkle',motion:'burst',count:85,speed:500,emission:'once',life:1.5,acceleration:-75,startScale:180,endScale:0,opacity:95,delay:1800,duration:1600}]},
+    {id:'warp',name:'ワープ・突入と脱出',layers:[{kind:'sparkle',motion:'inward',count:45,speed:150,opacity:65,duration:1000},{kind:'sparkle',motion:'warp',count:75,speed:1100,depthTrail:140,opacity:80,delay:1000,duration:2000},{kind:'sparkle',motion:'burst',count:35,speed:250,emission:'once',life:.8,endScale:0,opacity:75,delay:3000,duration:900}]}
+  ];
+  function particleGroupDB(){return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('ahako-particle-group-presets',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('groups',{keyPath:'id'});
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||Error('保存領域を開けません。'));req.onblocked=()=>reject(Error('保存領域が別のタブで使用中です。'));
+  });}
+  async function particleGroupStore(mode,action){const db=await particleGroupDB();try{return await new Promise((resolve,reject)=>{const tx=db.transaction('groups',mode),req=action(tx.objectStore('groups'));tx.oncomplete=()=>resolve(req.result);tx.onabort=tx.onerror=()=>reject(tx.error||req.error||Error('保存処理に失敗しました。'));});}finally{db.close();}}
+  function copyParticleGroupLayer(layer){const item=JSON.parse(JSON.stringify(layer));delete item.id;return item;}
+  async function snapshotParticleGroup(layers){
+    if(!layers.length||layers.length>8)throw Error('1～8レイヤーを選択してください。');
+    const out=[],assets=[],bySrc=new Map();let total=0;
+    for(const layer of layers){const item=copyParticleGroupLayer(layer);if(item.image?.src){const src=item.image.src;let index=bySrc.get(src);if(index===undefined){const a=await resolveAssetBlob(src,{kind:'particle',fileName:item.image._editorFileName||''});if(!a?.blob?.size)throw Error('独自画像を保存できません。');total+=a.blob.size;if(total>40*1024*1024)throw Error('画像の合計は40MBまでです。');index=assets.length;assets.push({blob:a.blob,name:a.name||'particle'});bySrc.set(src,index);}delete item.image.src;item.imageAsset=index;}out.push(item);}
+    return {layers:out,assets};
+  }
+  function planParticleGroup(record,current,mode,uid,makeUrl){
+    if(!Array.isArray(record?.layers)||!record.layers.length||record.layers.length>8)throw Error('プリセットの内容が不正です。');
+    if(mode==='append'&&current.length+record.layers.length>8)throw Error('パーティクルは1Scene8個までです。');
+    const mapped=new Map();const layers=record.layers.map(layer=>{const item=copyParticleGroupLayer(layer);item.id=uid();if(item.imageAsset!==undefined){const index=item.imageAsset,a=record.assets?.[index];if(!a?.blob?.size)throw Error('プリセットの画像がありません。');if(!mapped.has(index))mapped.set(index,makeUrl(a));item.image={...item.image,src:mapped.get(index),_editorFileName:a.name};delete item.imageAsset;}return item;});
+    return mode==='append'?[...current,...layers]:layers;
+  }
+  function sceneParticleGroupCard(scene,section,change,uid,valid){
+    const card=section('groupPresets','複合演出・マイプリセット');
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='複数レイヤーの素材・開始遅延・再生時間・重なり順をまとめて再利用できます。Scene間の継続設定は変更しません。';card.append(note);
+    const select=document.createElement('select');select.dataset.historyIgnore='true';select.setAttribute('aria-label','複合演出プリセット');card.append(select);
+    const status=document.createElement('p');status.className='manga-live-note';status.setAttribute('aria-live','polite');card.append(status);
+    let records=[],busy=false,loaded=false,selectedId='';
+    const selected=()=>records.find(r=>r.key===select.value);
+    const current=()=>scene.presentation?.particles||[];
+    const update=()=>{const r=selected(),n=r?.layers?.length||0;add.disabled=busy||!r||current().length+n>8;replace.disabled=busy||!r;saveBtn.disabled=busy||!current().length;remove.disabled=busy||!r?.user;select.disabled=busy;status.textContent=r?`${n}レイヤー / 現在 ${current().length}レイヤー${current().length+n>8?'（追加すると上限を超えます）':''}`:'プリセットを選択してください。';};
+    function fill(users){records=[...sceneParticleGroupBuiltins.map(r=>({...r,key:'builtin:'+r.id})),...users.sort((a,b)=>a.name.localeCompare(b.name,'ja')).map(r=>({...r,user:true,key:'user:'+r.id}))];select.replaceChildren();for(const r of records)select.add(new Option((r.user?'マイ：':'標準：')+r.name,r.key));if(records.some(r=>r.key===selectedId))select.value=selectedId;update();}
+    async function load(){try{fill(await particleGroupStore('readonly',s=>s.getAll()));loaded=true;}catch(e){fill([]);status.textContent='マイプリセットを読み込めません：'+(e.message||e);}}
+    async function run(fn){if(busy||!valid())return;busy=true;update();try{await fn();}catch(e){appAlert(String(e?.message||e));}finally{busy=false;update();}}
+    const apply=mode=>run(async()=>{const r=selected();if(!r)return;if(mode==='replace'&&current().length&&!await appConfirm('現在のパーティクルをこの複合演出で置き換えますか？',{confirmLabel:'置き換える'}))return;if(!valid())return;
+      const created=[];let next;try{next=planParticleGroup(r,current(),mode,uid,a=>{const url=URL.createObjectURL(a.blob);created.push({url,...a});return url;});}catch(e){for(const a of created)URL.revokeObjectURL(a.url);throw e;}
+      change(()=>{for(const a of created)registerAsset(a.url,a.blob,a.name);scene.presentation.particles=next;sceneParticleSelection.set(scene,next[mode==='append'?next.length-r.layers.length:0].id);});
+    });
+    const add=desktopAction('複合演出を追加',()=>apply('append'));
+    const replace=desktopAction('現在の粒子を置き換える',()=>apply('replace'));
+    const saveBtn=desktopAction('現在の全粒子をマイプリセットに保存',()=>run(async()=>{const name=await appPrompt('プリセットの名前を入力してください。','');if(name==null||!String(name).trim()||!valid())return;const title=String(name).trim().slice(0,80);const source=current().map(copyParticleGroupLayer);const data=await snapshotParticleGroup(source);if(!valid())return;const existing=await particleGroupStore('readonly',s=>s.getAll());if(existing.length>=30)throw Error('マイプリセットは30件までです。不要なものを削除してください。');const id=uid();await particleGroupStore('readwrite',s=>s.add({id,name:title,...data}));selectedId='user:'+id;await load();}));
+    const remove=desktopAction('選択中のマイプリセットを削除',()=>run(async()=>{const r=selected();if(!r?.user||!await appConfirm(`「${r.name}」を削除しますか？`,{confirmLabel:'削除'}))return;await particleGroupStore('readwrite',s=>s.delete(r.id));selectedId='';await load();}));
+    card.append(add,replace,saveBtn,remove);select.onchange=()=>{selectedId=select.value;update();};fill([]);card.addEventListener('toggle',()=>{if(card.open&&!loaded&&!busy){busy=true;update();load().finally(()=>{busy=false;update();});}});if(card.open){busy=true;update();load().finally(()=>{busy=false;update();});}
+    const help=document.createElement('p');help.className='manga-live-note';help.textContent='マイプリセットはこのブラウザ内に保存（最大30件）。作品を変えても利用できます。ブラウザデータを消すと失われます。追加・置換はUNDOで戻せます。';card.append(help);
+  }
+  // Environment effects are separate from particle layers and their presets.
+  const sceneEnvironmentDisclosure=new WeakMap(),sceneEnvironmentDetail=new WeakMap();
+  function sceneEnvironmentCard(scene,rerender){
+    const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='環境エフェクト（任意）';card.append(summary);
+    const item=scene.presentation?.environment;card.open=sceneEnvironmentDisclosure.get(scene)??Boolean(item||scene.presentation?.environmentFlow==='stop');card.addEventListener('toggle',()=>{if(card.isConnected)sceneEnvironmentDisclosure.set(scene,card.open);});
+    const change=fn=>{captureUndo('環境エフェクト設定を元に戻せます');scene.presentation||={};fn(scene.presentation);sceneEnvironmentDisclosure.set(scene,true);scheduleDraftSave(60);refreshLivePlayer({preserveSheet:true,previewEntrance:false});rerender();};
+    const defaults=mode=>({kind:'fire',mode,tone:'orange',x:50,y:100,width:mode==='pillar'?35:100,height:mode==='pillar'?65:mode==='screen'?100:35,opacity:85,speed:100,turbulence:65,delay:0,duration:0,fade:.5,front:false});
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='素材不要の炎。パーティクルとは独立して継続・停止できます。';card.append(note);
+    card.append(desktopDetailSelect('Scene間の継続',[['auto','通常（未設定なら前から継続）'],['carry','このSceneの環境演出を継続'],['stop','このSceneで環境演出を停止']],scene.presentation?.environmentFlow||'auto',v=>change(p=>{if(v==='auto')delete p.environmentFlow;else p.environmentFlow=v;})));
+    if(!item){card.append(desktopAction('＋ 炎を追加',()=>change(p=>{p.environment=defaults('ground');if(p.environmentFlow==='stop')delete p.environmentFlow;})));return card;}
+    card.append(desktopDetailSelect('炎の形状',[['ground','地面から燃え上がる'],['pillar','火柱'],['screen','画面全体の炎']],item.mode||'ground',v=>change(p=>{const d=defaults(v);Object.assign(p.environment,{mode:v,width:d.width,height:d.height});})));
+    card.append(desktopDetailSelect('炎の色',[['orange','通常の炎'],['blue','青い炎'],['violet','紫の炎'],['dark','闇の炎']],item.tone||'orange',v=>change(p=>{p.environment.tone=v;})));
+    const field=(parent,key,label,def,min,max,step=1)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=item[key]??def;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(p=>{p.environment[key]=Math.max(min,Math.min(max,Number(input.value)));});};wrap.append(cap,input);parent.append(wrap);};
+    field(card,'height','炎の高さ（%）',35,5,150);field(card,'width','炎の幅（%）',100,5,200);field(card,'opacity','透明度（%）',85,0,100);
+    const detail=document.createElement('details');detail.className='desktop-live-card particle-setting-section';const head=document.createElement('summary');head.textContent='位置・動き・時間設定';detail.append(head);detail.open=sceneEnvironmentDetail.get(scene)||false;detail.addEventListener('toggle',()=>{if(detail.isConnected)sceneEnvironmentDetail.set(scene,detail.open);});card.append(detail);
+    field(detail,'x','発生位置 横（%）',50,0,100);field(detail,'y','発生位置 縦（%）',100,0,100);field(detail,'speed','燃焼速度（%）',100,1,300);field(detail,'turbulence','揺らぎ（%）',65,0,100);field(detail,'delay','開始遅延（秒）',0,0,30,.1);field(detail,'duration','再生時間（秒・0で無制限）',0,0,120,.1);field(detail,'fade','出現・消滅時間（秒）',.5,0,5,.1);
+    card.append(desktopDetailSelect('重なり順',[['behind','本文の後ろ'],['front','本文の前']],item.front?'front':'behind',v=>change(p=>{p.environment.front=v==='front';})));
+    card.append(desktopAction('演出を再生',()=>refreshLivePlayer({preserveSheet:true,previewEntrance:true})),desktopAction('環境演出を停止',()=>player?._stopSceneEnvironment?.()));
+    card.append(desktopAction('炎の設定を初期化',()=>change(p=>{p.environment=defaults(item.mode||'ground');})),desktopAction('環境エフェクトを削除',()=>change(p=>{delete p.environment;})));
+    return card;
+  }
+
   function sceneParticlesCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='パーティクル（任意）';card.append(summary);
     const layers=Array.isArray(scene.presentation?.particles)?scene.presentation?.particles:[];
@@ -15077,6 +15148,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     const addPreset=desktopAction('プリセットを新規追加',()=>{const p=currentPreset();if(!p||!validPresetContext())return;const now=scene.presentation?.particles||[];if(now.length>=8){appAlert('パーティクルは1Scene8個までです。');return;}change(()=>{const item=applySceneParticlePreset(make(p[3].kind),p[3],false);scene.presentation.particles=[...now,item];sceneParticleSelection.set(scene,item.id);});});addPreset.disabled=layers.length>=8;presets.append(addPreset);
     if(selected){const applyPreset=desktopAction('選択中の粒子に適用',()=>{const p=currentPreset();if(!p||!validPresetContext()||!scene.presentation?.particles?.includes(selected))return;change(()=>applySceneParticlePreset(selected,p[3],keep.checked));});presets.append(applyPreset);}
     const presetNote=document.createElement('p');presetNote.className='manga-live-note';presetNote.textContent='適用は1回のUNDOで戻せます。既存粒子への適用では開始遅延・再生時間・重なり順・独自画像・Scene間の継続を維持します。';presets.append(presetNote);updatePreset();card.append(presets);
+    sceneParticleGroupCard(scene,section,change,uid,validPresetContext);
     if(!selected)return card;
     const basic=section('basic','基本設定',true);
     const movement=section('movement','移動・発生位置');
@@ -19447,7 +19519,7 @@ function openDesktopTextDetail(){
     panes.effect.appendChild(rpgDisclosure);
     if(!inlineExistingDetail('background',panes.background))panes.background.appendChild(bgCard);
     panes.image.appendChild(sceneImageCard);
-    if(!mangaActive())panes.image.append(additionalImagesCard(scene,()=>renderDesktopLivePanel()),sceneParticlesCard(scene,()=>renderDesktopLivePanel()),sceneEffectCopyCard(scene,()=>renderDesktopLivePanel()));
+    if(!mangaActive())panes.image.append(additionalImagesCard(scene,()=>renderDesktopLivePanel()),sceneParticlesCard(scene,()=>renderDesktopLivePanel()),sceneEnvironmentCard(scene,()=>renderDesktopLivePanel()),sceneEffectCopyCard(scene,()=>renderDesktopLivePanel()));
     if(!inlineExistingDetail('audio',panes.audio))panes.audio.appendChild(audioCard);
     const timingPanel=buildDesktopTimingPanel();
     if(timingPanel)panes.timing.appendChild(timingPanel);
@@ -20431,7 +20503,7 @@ function openDesktopTextDetail(){
           if(current.bundleLayout==='ring'&&sceneImagePages(current).length>1)[opts,rounded,shadow].forEach(field=>field.style.display='none');
           liveEditSheetBody.append(opts,rounded,shadow,tapAction,pageCount);if(sceneImagePages(current).length>1)liveEditSheetBody.append(pageDirection);if((current.tapAction||((current.fullscreen===false)?'none':'fullscreen'))==='viewRec')liveEditSheetBody.append(makeViewRecAuthoringField(current,data=>{captureUndo('VIEW RECの記録を元に戻せます');saveSceneImageViewPoints(p.image,data);scheduleDraftSave(40);refreshLivePlayer();renderMobileSceneImagePanel();}));liveEditSheetBody.append(alt,caption);
         }
-        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel),sceneParticlesCard(scene,renderMobileSceneImagePanel),sceneEffectCopyCard(scene,renderMobileSceneImagePanel));
+        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel),sceneParticlesCard(scene,renderMobileSceneImagePanel),sceneEnvironmentCard(scene,renderMobileSceneImagePanel),sceneEffectCopyCard(scene,renderMobileSceneImagePanel));
       };
       installVisualHeaderTabs('background');
       const actions=document.createElement('div');actions.className='live-edit-choice-row';
