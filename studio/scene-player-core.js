@@ -4106,6 +4106,26 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const num=(v,d,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
       const stops=this._spParticleLayers=[];
 function drawStar(ctx,x,y,r,a){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.beginPath();for(let i=0;i<4;i++){ctx.moveTo(-r,0);ctx.lineTo(r,0);ctx.rotate(Math.PI/4);}ctx.stroke();ctx.restore();}
+// Phase 8-C-4E: bounded procedural lightning, independent of moving sprites.
+function lightningGeometry(s,w,h){
+  const out=[],random=Math.random,dim=Math.min(w,h);
+  const path=(a,b,n,jitter)=>{const points=[a],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;for(let i=1;i<n;i++){const t=i/n,off=(random()*2-1)*jitter*Math.sin(Math.PI*t);points.push([a[0]+dx*t-dy/len*off,a[1]+dy*t+dx/len*off]);}points.push(b);return points;};
+  for(let i=0;i<s.bolts;i++){
+    const a=[s.originX*w,s.originY*h],b=[s.targetX*w,s.targetY*h];
+    if(s.lightningMode==='radial'){const angle=(i+random()*.65)/s.bolts*Math.PI*2; b[0]=a[0]+Math.cos(angle)*dim*s.radius;b[1]=a[1]+Math.sin(angle)*dim*s.radius;}
+    else if(i>0){const spread=dim*.12;a[0]+=(random()-.5)*spread;a[1]+=(random()-.5)*spread;b[0]+=(random()-.5)*spread;b[1]+=(random()-.5)*spread;}
+    const length=Math.hypot(b[0]-a[0],b[1]-a[1]);const jitter=Math.min(length*.35,dim*.12)*s.roughness;
+    const main=path(a,b,s.segments,jitter);out.push({points:main,weight:1});
+    for(let j=0;j<s.branches;j++){const k=1+Math.floor(random()*(main.length-2)),p=main[k],angle=Math.atan2(b[1]-a[1],b[0]-a[0])+(random()<.5?-1:1)*(.35+random()*1.1),l=length*(.12+random()*.23);out.push({points:path(p,[p[0]+Math.cos(angle)*l,p[1]+Math.sin(angle)*l],Math.max(3,Math.floor(s.segments/2)),jitter*.5),weight:.45});}
+  }return out;
+}
+function paintLightning(ctx,paths,s,alpha){
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  for(const path of paths){ctx.beginPath();ctx.moveTo(...path.points[0]);for(const p of path.points.slice(1))ctx.lineTo(...p);
+    if(s.glow>0){ctx.strokeStyle=s.color;ctx.globalAlpha=s.opacity*alpha*.22*s.glow;ctx.lineWidth=s.width*path.weight*(2+4*s.glow);ctx.stroke();ctx.globalAlpha=s.opacity*alpha*.55*s.glow;ctx.lineWidth=s.width*path.weight*2;ctx.stroke();}
+    ctx.strokeStyle=s.color;ctx.globalAlpha=s.opacity*alpha;ctx.lineWidth=Math.max(.35,s.width*path.weight);ctx.stroke();ctx.strokeStyle='#ffffff';ctx.globalAlpha=s.opacity*alpha*.78;ctx.lineWidth=Math.max(.25,s.width*path.weight*.42);ctx.stroke();
+  }ctx.restore();
+}
 function makeParticle(spec,w,h){
   const resetY=()=>Math.random()*h, resetX=()=>Math.random()*w;
   const p={x:resetX(),y:resetY(),seed:Math.random()*Math.PI*2,spin:(Math.random()-.5)*0.06};
@@ -4309,21 +4329,43 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
         spec.trail=num(item.trail,0,0,1);spec.trailOpacity=num(item.trailOpacity,50,0,100)/100;
         spec.emission=['once','interval'].includes(item.emission)?item.emission:'continuous';
         spec.life=num(item.life,3,.1,30);spec.interval=num(item.interval,3,.1,60);
+        spec.lightning=item.motion==='lightning';
+        if(spec.lightning){
+          spec.lightningMode=item.lightningMode==='radial'?'radial':'bolt';
+          spec.originX=num(item.originX,50,0,100)/100;spec.originY=num(item.originY,0,0,100)/100;
+          spec.targetX=num(item.lightningTargetX,50,0,100)/100;spec.targetY=num(item.lightningTargetY,100,0,100)/100;
+          spec.radius=num(item.lightningRadius,70,5,150)/100;
+          spec.bolts=Math.round(num(item.lightningBolts,1,1,8));spec.branches=Math.round(num(item.lightningBranches,3,0,6));spec.segments=Math.round(num(item.lightningSegments,12,4,24));
+          spec.roughness=num(item.lightningRoughness,100,0,200)/100;spec.width=num(item.lightningWidth,2,0.5,12);spec.glow=num(item.lightningGlow,70,0,100)/100;
+          spec.color=typeof item.lightningColor==='string'&&/^#[0-9a-f]{6}$/i.test(item.lightningColor)?item.lightningColor:'#83baff';
+          spec.flash=num(item.lightningFlash,.22,.08,1);spec.period=Math.max(spec.flash+.12,num(item.lightningPeriod,1.6,.4,30));
+          spec.lightningOnce=item.lightningRepeat==='once';
+          spec.reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+        }
         spec.enhanced=spec.acceleration!==0||spec.startScale!==1||spec.endScale!==1||spec.trail>0||spec.emission!=='continuous'||item.life!=null;
-        if(!spec.opacity||(kind==='custom'&&!item.image?.src))continue;
-        let sprite=null;if(kind==='custom'){sprite=new Image();sprite.decoding='async';}
+        if(!spec.opacity||(!spec.lightning&&kind==='custom'&&!item.image?.src))continue;
+        let sprite=null;if(!spec.lightning&&kind==='custom'){sprite=new Image();sprite.decoding='async';}
         const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='sp-scene-particles';host.setAttribute('aria-hidden','true');
         Object.assign(host.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none',zIndex:item.front?'81':'auto'});
         Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});canvas.width=canvas.height=1;host.append(canvas);
         if(item.front)stage.append(host);else stage.insertBefore(host,this.els.scenes?.parentNode===stage?this.els.scenes:stage.firstChild);
         const ctx=canvas.getContext('2d');if(!ctx){host.remove();continue;}
-        const state={raf:0,timer:0,endTimer:0,last:0,particles:[],w:0,h:0,resizeDirty:true,observer:null,stopped:false,cycle:0};
-        const resize=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;if(w===state.w&&h===state.h)return;const oldW=state.w,oldH=state.h;state.w=w;state.h=h;const dpr=Math.min(2,globalThis.devicePixelRatio||1,Math.sqrt(1000000/(w*h)));canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);if(spec.enhanced&&state.particles.length){
+        const state={raf:0,timer:0,endTimer:0,last:0,particles:[],w:0,h:0,resizeDirty:true,observer:null,stopped:false,cycle:0,boltPaths:null,boltCycle:-1,boltStart:null,boltDone:false};
+        const resize=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;if(w===state.w&&h===state.h)return;const oldW=state.w,oldH=state.h;state.w=w;state.h=h;const dpr=Math.min(2,globalThis.devicePixelRatio||1,Math.sqrt(1000000/(w*h)));canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);if(spec.lightning){state.boltPaths=null;return;}if(spec.enhanced&&state.particles.length){
           const sx=w/oldW,sy=h/oldH;
           for(const p of state.particles){p.x*=sx;p.y*=sy;if(isDepthMotion(spec.motion)){p.depthX*=sx;p.depthY*=sy;projectDepth(p,spec,w,h);p.depthPrevX=p.x;p.depthPrevY=p.y;}if(p.zigX!=null){p.zigX*=sx;p.zigY*=sy;}if(p.orbitRadius!=null)p.orbitRadius*=Math.min(sx,sy);p.fxTrail.length=0;}
         }else state.particles=Array.from({length:spec.count},()=>{if(spec.enhanced)return newParticleLife(spec,w,h,true);const p=makeParticle(spec,w,h);return spec.motion==='legacy'?p:spawnMotion(p,spec,w,h,true);});};
         const reset=p=>{Object.assign(p,makeParticle(spec,state.w,state.h));p.y=-20-Math.random()*Math.max(40,state.h*.2);};
   const draw=(now)=>{if(!state.observer||state.resizeDirty){resize();state.resizeDirty=false;}if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';
+    if(spec.lightning){
+      if(state.boltStart===null)state.boltStart=now;
+      const elapsed=animate&&!spec.reduced?Math.max(0,(now-state.boltStart)/1000):0;
+      if(spec.lightningOnce&&elapsed>=spec.flash){state.boltDone=true;return;}
+      const cycle=Math.floor(elapsed/spec.period),phase=elapsed-cycle*spec.period;
+      if(phase>=spec.flash)return;
+      if(!state.boltPaths||state.boltCycle!==cycle){state.boltPaths=lightningGeometry(spec,state.w,state.h);state.boltCycle=cycle;}
+      paintLightning(ctx,state.boltPaths,spec,spec.reduced?.6:Math.pow(1-phase/spec.flash,.65));return;
+    }
     if(spec.enhanced){
       if(spec.emission==='interval'&&animate){state.cycle+=dt/1000;if(state.cycle>=spec.interval){state.cycle%=spec.interval;state.particles=Array.from({length:spec.count},()=>newParticleLife(spec,state.w,state.h,false));}}
       for(const p of state.particles){if(animate)advanceParticleLife(p,spec,state.w,state.h,dt,now);paintParticleLife(ctx,p,spec,sprite,now,dt);}
@@ -4331,9 +4373,9 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
     }
     for(const p of state.particles){if(spec.motion!=='legacy'){stepMotion(p,spec,state.w,state.h,dt,now);if(isDepthMotion(spec.motion))paintDepth(ctx,p,spec,sprite,now,dt);else paintMotion(ctx,p,spec,sprite,now,dt);continue;}if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${spec.opacity*0.73})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='custom'){p.x+=p.vx*dt/1000+Math.sin(now/1000+p.seed)*.18*Math.min(1,spec.speed/.2);p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;if(sprite?.complete&&sprite.naturalWidth){const scale=p.size/Math.max(sprite.naturalWidth,sprite.naturalHeight),w=sprite.naturalWidth*scale,h=sprite.naturalHeight*scale;ctx.save();ctx.translate(p.x,p.y);if(spec.rotation)ctx.rotate(p.rot);ctx.globalAlpha=spec.opacity;ctx.drawImage(sprite,-w/2,-h/2,w,h);ctx.restore();}if(p.y-p.size>state.h+18||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18*Math.min(1,spec.speed/.2);p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12*Math.min(1,spec.speed/.2);p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
   };
-        const stop=()=>{if(state.stopped)return;state.stopped=true;clearTimeout(state.timer);clearTimeout(state.endTimer);if(sprite){sprite.onload=sprite.onerror=null;sprite.removeAttribute('src');sprite=null;}cancelAnimationFrame(state.raf);state.observer?.disconnect();state.observer=null;state.particles.length=0;canvas.width=canvas.height=1;host.remove();};
+        const stop=()=>{if(state.stopped)return;state.stopped=true;clearTimeout(state.timer);clearTimeout(state.endTimer);if(sprite){sprite.onload=sprite.onerror=null;sprite.removeAttribute('src');sprite=null;}cancelAnimationFrame(state.raf);state.observer?.disconnect();state.observer=null;state.particles.length=0;state.boltPaths=null;canvas.width=canvas.height=1;host.remove();};
         stops.push(stop);
-        const loop=now=>{if(state.stopped)return;if(!host.isConnected){stop();return;}draw(now);if(spec.emission==='once'&&state.particles.length&&state.particles.every(p=>p.fxDead)){stop();return;}state.raf=requestAnimationFrame(loop);};
+        const loop=now=>{if(state.stopped)return;if(!host.isConnected){stop();return;}draw(now);if(state.boltDone||(!spec.lightning&&spec.emission==='once'&&state.particles.length&&state.particles.every(p=>p.fxDead))){stop();return;}state.raf=requestAnimationFrame(loop);};
         const start=()=>{if(state.stopped)return;if(!host.isConnected){stop();return;}if(animate&&typeof ResizeObserver==='function'){state.observer=new ResizeObserver(()=>{state.resizeDirty=true;});state.observer.observe(host);}resize();if(animate){if(spec.duration)state.endTimer=setTimeout(stop,spec.duration);state.raf=requestAnimationFrame(loop);}else draw(performance.now());};
         const ready=()=>{if(state.stopped)return;if(animate&&spec.delay)state.timer=setTimeout(start,spec.delay);else start();};
         if(sprite){sprite.onload=()=>{if(sprite?.naturalWidth)ready();else stop();};sprite.onerror=stop;sprite.src=item.image.src;}else ready();

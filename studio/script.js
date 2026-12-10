@@ -8697,7 +8697,7 @@ async function makeStoreZip(entries,onProgress=null){
     if(!selected)return card;
     const field=(label,value,min,max,step,fn)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.value=value;input.min=min;input.max=max;input.step=step;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))fn(Math.max(min,Math.min(max,Number(input.value))));};wrap.append(cap,input);card.append(wrap);};
     card.append(desktopDetailSelect('種類',[['snow','雪'],['sakura','桜'],['rain','雨'],['sparkle','きらめき'],['custom','独自画像']],selected.kind||'snow',v=>change(()=>{selected.kind=v;if(v==='rain'&&selected.drift==null)selected.drift=-35;})));
-    if(selected.kind==='custom'){
+    if(selected.kind==='custom'&&selected.motion!=='lightning'){
       const preview=document.createElement('img');preview.alt='粒子素材';Object.assign(preview.style,{maxWidth:'100%',maxHeight:'100px',objectFit:'contain'});if(selected.image?.src){preview.src=selected.image.src;card.append(preview);}
       card.append(desktopAction(selected.image?.src?'粒子画像を変更':'粒子画像を選択',()=>{
         const doc=workingDocument,input=document.createElement('input');input.type='file';input.accept='image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg';
@@ -15021,9 +15021,11 @@ function startInlineTextEdit(field='text',targetEl=null){
     ['back','奥行き・後退','粒子が遠くへ離れていく。',{kind:'snow',motion:'depthBack',count:75,size:65,speed:140,opacity:75,depthSpread:120}],
     ['warp','ワープ・高速移動','消失点から光跡が伸びる。',{kind:'sparkle',motion:'warp',count:75,size:70,speed:1100,opacity:80,depthSpread:125,depthTrail:140}],
     ['zigzag','ジグザグ・電撃風','折れ曲がって走る粒子（稲妻本体ではありません）。',{kind:'sparkle',motion:'zigzag',emitter:'left',direction:0,spread:12,zigzagStrength:160,count:24,size:80,speed:650,opacity:90,trail:.2,life:2}],
+    ['lightning','稲妻・落雷','指定した始点と終点を結ぶ枝分かれした稲妻。',{kind:'sparkle',motion:'lightning',originX:50,originY:0,lightningTargetX:48,lightningTargetY:100,opacity:90,lightningBranches:4,lightningRepeat:'once'}],
+    ['discharge','放電・中心から拡散','中心から複数の電弧を繰り返し発生。',{kind:'sparkle',motion:'lightning',lightningMode:'radial',originX:50,originY:50,lightningBolts:5,lightningBranches:2,lightningRadius:65,lightningPeriod:1.2,opacity:85}],
     ['single','単体・ゆっくり旋回','独自画像にも使える1粒の動き。',{kind:'sparkle',motion:'orbit',count:1,size:100,speed:1,opacity:85,drift:30}]
   ];
-  const sceneParticlePresetKeys=['kind','count','size','speed','opacity','drift','motion','emitter','originX','originY','direction','spread','zigzagStrength','depthSpread','depthTrail','acceleration','startScale','endScale','trail','trailOpacity','emission','life','interval'];
+  const sceneParticlePresetKeys=['kind','count','size','speed','opacity','drift','motion','emitter','originX','originY','direction','spread','zigzagStrength','depthSpread','depthTrail','acceleration','startScale','endScale','trail','trailOpacity','emission','life','interval','lightningMode','lightningTargetX','lightningTargetY','lightningRadius','lightningBolts','lightningBranches','lightningSegments','lightningRoughness','lightningWidth','lightningGlow','lightningColor','lightningFlash','lightningPeriod','lightningRepeat'];
   function applySceneParticlePreset(target,preset,keepKind){
     const kind=target.kind;
     for(const key of sceneParticlePresetKeys)delete target[key];
@@ -15050,7 +15052,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     for(let i=index-1;i>=0;i--){const p=workingDocument.scenes[i]?.presentation;if(p?.particleFlow==='stop')break;if(p?.particles?.length){if(p.particleFlow==='carry')inherited=i;break;}}
     flowNote.textContent=flow==='stop'?'このSceneでは粒子を表示せず、以降への継続も終了します。':layers.length?(flow==='carry'?'次の未設定Sceneにも継続します。再生時間・開始遅延はリセットしません。':'このSceneだけ再生し、以前の継続を終了します。'):inherited>=0?`Scene ${inherited+1} から継続（再生時間内）。`:'継続中の粒子はありません。';card.append(flowNote);
     const list=document.createElement('select');list.setAttribute('aria-label','パーティクルレイヤー');
-    for(const [i,item] of layers.entries()){const names={snow:'雪',sakura:'桜',rain:'雨',sparkle:'きらめき',custom:'独自画像'};list.add(new Option(`${i+1}　${names[item.kind]||'パーティクル'}`,item.id));}
+    for(const [i,item] of layers.entries()){const names={snow:'雪',sakura:'桜',rain:'雨',sparkle:'きらめき',custom:'独自画像'};list.add(new Option(`${i+1}　${item.motion==='lightning'?'稲妻・放電':(names[item.kind]||'パーティクル')}`,item.id));}
     if(!layers.length)list.add(new Option('パーティクルなし',''));
     list.value=selected?.id||'';list.onchange=()=>{sceneParticleSelection.set(scene,list.value);rerender();};card.append(list);
     const make=(kind='snow')=>({id:uid(),kind,count:kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,size:100,speed:100,opacity:55,drift:kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,delay:0,front:false});
@@ -15073,7 +15075,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     if(!selected)return card;
     const field=(label,value,min,max,step,fn)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.value=value;input.min=min;input.max=max;input.step=step;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))fn(Math.max(min,Math.min(max,Number(input.value))));};wrap.append(cap,input);card.append(wrap);};
     card.append(desktopDetailSelect('種類',[['snow','雪'],['sakura','桜'],['rain','雨'],['sparkle','きらめき'],['custom','独自画像']],selected.kind||'snow',v=>change(()=>{selected.kind=v;})));
-    if(selected.kind==='custom'){
+    if(selected.kind==='custom'&&selected.motion!=='lightning'){
       const preview=document.createElement('img');preview.alt='粒子素材';Object.assign(preview.style,{maxWidth:'100%',maxHeight:'100px',objectFit:'contain'});if(selected.image?.src){preview.src=selected.image.src;card.append(preview);}
       card.append(desktopAction(selected.image?.src?'粒子画像を変更':'粒子画像を選択',()=>{
         const doc=workingDocument,input=document.createElement('input');input.type='file';input.accept='image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg';
@@ -15092,9 +15094,21 @@ function startInlineTextEdit(field='text',targetEl=null){
       if(selected.image?.src)card.append(desktopAction('粒子画像を外す',()=>change(()=>delete selected.image)));
       card.append(desktopDetailSelect('粒子の回転',[['on','ランダム回転'],['off','回転なし']],selected.rotation===false?'off':'on',v=>change(()=>{selected.rotation=v==='on';})));
     }
-    card.append(desktopDetailSelect('移動方式',[['legacy','従来（素材ごとの動き）'],['down','降下'],['up','上昇'],['side','方向指定・横流れ'],['burst','放射'],['inward','中心へ収束'],['orbit','旋回'],['spiralIn','螺旋・収束'],['spiralOut','螺旋・拡散'],['zigzag','ジグザグ'],['float','浮遊'],['depthForward','奥行き・前進'],['depthBack','奥行き・後退'],['warp','ワープ']],selected.motion||'legacy',v=>change(()=>{if(v==='legacy')delete selected.motion;else selected.motion=v;})));
-    if(selected.motion&&selected.motion!=='legacy'){
-      const depthMotion=['depthForward','depthBack','warp'].includes(selected.motion);
+    card.append(desktopDetailSelect('移動方式',[['legacy','従来（素材ごとの動き）'],['down','降下'],['up','上昇'],['side','方向指定・横流れ'],['burst','放射'],['inward','中心へ収束'],['orbit','旋回'],['spiralIn','螺旋・収束'],['spiralOut','螺旋・拡散'],['zigzag','ジグザグ'],['float','浮遊'],['depthForward','奥行き・前進'],['depthBack','奥行き・後退'],['warp','ワープ'],['lightning','稲妻・放電（線を生成）']],selected.motion||'legacy',v=>change(()=>{if(v==='legacy')delete selected.motion;else selected.motion=v;})));
+    if(selected.motion==='lightning'){
+     const ln=(key,label,d,min,max,step=1)=>field(label,selected[key]??d,min,max,step,v=>change(()=>{selected[key]=v;}));
+     card.append(desktopDetailSelect('放電形状',[['bolt','始点から終点へ'],['radial','中心から放射状']],selected.lightningMode||'bolt',v=>change(()=>{selected.lightningMode=v;if(v==='radial'&&selected.originY==null)selected.originY=50;})));
+     ln('originX','始点・中心 横位置（%）',50,0,100);ln('originY','始点・中心 縦位置（%）',0,0,100);
+     if(selected.lightningMode==='radial')ln('lightningRadius','放電半径（%・画面短辺基準）',70,5,150);
+     else{ln('lightningTargetX','終点 横位置（%）',50,0,100);ln('lightningTargetY','終点 縦位置（%）',100,0,100);}
+     ln('lightningBolts','稲妻の本数',1,1,8);ln('lightningBranches','枝分かれ（1本あたり）',3,0,6);ln('lightningSegments','折れ曲がりの細かさ',12,4,24);ln('lightningRoughness','ジグザグの強さ（%）',100,0,200);ln('lightningWidth','線の太さ（px）',2,.5,12,.5);ln('lightningGlow','発光の強さ（%）',70,0,100);
+     const colorWrap=document.createElement('label');colorWrap.className='desktop-text-detail-field';const colorLabel=document.createElement('span');colorLabel.textContent='発光色';const color=document.createElement('input');color.type='color';color.value=/^#[0-9a-f]{6}$/i.test(selected.lightningColor||'')?selected.lightningColor:'#83baff';color.onchange=()=>change(()=>{selected.lightningColor=color.value;});colorWrap.append(colorLabel,color);card.append(colorWrap);
+     card.append(desktopDetailSelect('放電方式',[['repeat','繰り返し'],['once','1回だけ']],selected.lightningRepeat||'repeat',v=>change(()=>{selected.lightningRepeat=v;})));
+     ln('lightningFlash','発光時間（秒）',.22,.08,1,.01);if(selected.lightningRepeat!=='once')ln('lightningPeriod','放電間隔（秒）',1.6,.4,30,.1);
+     const n=document.createElement('p');n.className='manga-live-note';n.textContent='素材ではなく線を生成します。放電ごとに形が変わります。間隔は発光時間より最低0.12秒長くなります。粒子の移動・サイズ・残像はこの方式では使用しません。';card.append(n);
+   }else{
+   if(selected.motion&&selected.motion!=='legacy'){
+     const depthMotion=['depthForward','depthBack','warp'].includes(selected.motion);
       if(!depthMotion)card.append(desktopDetailSelect('発生位置',[['auto','移動方式に合わせる'],['all','画面全体'],['top','上端'],['bottom','下端'],['left','左端'],['right','右端'],['point','任意座標']],selected.emitter||'auto',v=>change(()=>{selected.emitter=v;})));
       if(depthMotion||selected.emitter==='point'||['burst','inward','orbit','spiralIn','spiralOut'].includes(selected.motion)){
         field('発生・中心 横位置（%）',selected.originX??50,0,100,1,v=>change(()=>{selected.originX=v;}));
@@ -15122,8 +15136,9 @@ function startInlineTextEdit(field='text',targetEl=null){
       const lifeNote=document.createElement('p');lifeNote.className='manga-live-note';lifeNote.textContent='寿命の間に速度・サイズが変化します。間欠発生では間隔ごとに粒子を入れ替えます。';card.append(lifeNote);
       card.append(desktopAction('追加演出を初期化',()=>change(()=>{for(const key of ['acceleration','startScale','endScale','trail','trailOpacity','emission','life','interval'])delete selected[key];})));
     }
+    }
     field('透明度（%）',selected.opacity??55,0,100,1,v=>change(()=>{selected.opacity=v;}));
-    field('流れ・風（%）',selected.drift??0,-100,100,1,v=>change(()=>{selected.drift=v;}));
+    if(selected.motion!=='lightning')field('流れ・風（%）',selected.drift??0,-100,100,1,v=>change(()=>{selected.drift=v;}));
     field('開始遅延（秒）',(selected.delay||0)/1000,0,30,.1,v=>change(()=>{selected.delay=Math.round(v*1000);}));
     field('再生時間（秒・0で無制限）',(selected.duration||0)/1000,0,120,.1,v=>change(()=>{selected.duration=Math.round(v*1000);}));
     card.append(desktopDetailSelect('重なり順',[['back','本文の後ろ'],['front','本文の前']],selected.front?'front':'back',v=>change(()=>{selected.front=v==='front';})));
