@@ -2396,6 +2396,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _resetPresentationRuntime() {
+      this._stopSceneParticles();
       if(this._spAdditionalImages){for(const timer of this._spAdditionalImages._effectTimers||[])clearTimeout(timer);this._spAdditionalImages.remove();this._spAdditionalImages=null;}
       this._clearPresentationTimers();
       this._stopTyping(false);
@@ -4098,6 +4099,49 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
 
+    _stopSceneParticles() {
+      const layers=this._spParticleLayers||[];this._spParticleLayers=[];
+      for(const stop of layers)stop();
+    }
+    _renderSceneParticles(scene, animate=true) {
+      const stage=this.els?.stage, items=scene?.presentation?.particles;
+      if(!stage||!Array.isArray(items)||!items.length)return;
+      const valid=items.filter(p=>p&&['snow','sakura','rain','sparkle'].includes(p.kind)).slice(0,8);
+      if(!valid.length)return;
+      const num=(v,d,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
+      const stops=this._spParticleLayers=[];
+function drawStar(ctx,x,y,r,a){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.beginPath();for(let i=0;i<4;i++){ctx.moveTo(-r,0);ctx.lineTo(r,0);ctx.rotate(Math.PI/4);}ctx.stroke();ctx.restore();}
+function makeParticle(spec,w,h){
+  const resetY=()=>Math.random()*h, resetX=()=>Math.random()*w;
+  const p={x:resetX(),y:resetY(),seed:Math.random()*Math.PI*2,spin:(Math.random()-.5)*0.06};
+  if(spec.kind==='rain'){p.length=(8+Math.random()*16)*spec.size;p.vy=(420+Math.random()*380)*spec.speed;p.vx=spec.drift*220*spec.speed+(Math.random()-.5)*30;}
+  else if(spec.kind==='sakura'){p.size=(6+Math.random()*10)*spec.size;p.vy=(22+Math.random()*34)*spec.speed;p.vx=(spec.drift*90)+(Math.random()-.5)*38;p.rot=Math.random()*Math.PI*2;}
+  else if(spec.kind==='sparkle'){p.size=(1.5+Math.random()*4.5)*spec.size;p.vy=(4+Math.random()*8)*spec.speed;p.vx=(Math.random()-.5)*8+spec.drift*10;p.phase=Math.random()*Math.PI*2;}
+  else {p.size=(1.5+Math.random()*5.5)*spec.size;p.vy=(18+Math.random()*48)*spec.speed;p.vx=(Math.random()-.5)*12+spec.drift*28;p.phase=Math.random()*Math.PI*2;}
+  return p;
+}
+      for(const item of valid){
+        const kind=item.kind;
+        const spec={kind,count:Math.round(num(item.count,kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,4,260)),size:num(item.size,100,20,300)/100,speed:num(item.speed,100,20,300)/100,opacity:num(item.opacity,55,0,100)/100,drift:num(item.drift,kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,-100,100)/100,delay:num(item.delay,0,0,30000)};
+        if(!spec.opacity)continue;
+        const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='sp-scene-particles';host.setAttribute('aria-hidden','true');
+        Object.assign(host.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none',zIndex:item.front?'81':'auto'});
+        Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'});canvas.width=canvas.height=1;host.append(canvas);
+        if(item.front)stage.append(host);else stage.insertBefore(host,this.els.scenes?.parentNode===stage?this.els.scenes:stage.firstChild);
+        const ctx=canvas.getContext('2d');if(!ctx){host.remove();continue;}
+        const state={raf:0,timer:0,last:0,particles:[],w:0,h:0,resizeDirty:true,observer:null,stopped:false};
+        const resize=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;if(w===state.w&&h===state.h)return;state.w=w;state.h=h;const dpr=Math.min(2,globalThis.devicePixelRatio||1,Math.sqrt(1000000/(w*h)));canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);state.particles=Array.from({length:spec.count},()=>makeParticle(spec,w,h));};
+        const reset=p=>{Object.assign(p,makeParticle(spec,state.w,state.h));p.y=-20-Math.random()*Math.max(40,state.h*.2);};
+  const draw=(now)=>{if(!state.observer||state.resizeDirty){resize();state.resizeDirty=false;}if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';for(const p of state.particles){if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${spec.opacity*0.73})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12;p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
+  };
+        const stop=()=>{if(state.stopped)return;state.stopped=true;clearTimeout(state.timer);cancelAnimationFrame(state.raf);state.observer?.disconnect();state.observer=null;state.particles.length=0;canvas.width=canvas.height=1;host.remove();};
+        stops.push(stop);
+        const loop=now=>{if(state.stopped)return;if(!host.isConnected){stop();return;}draw(now);state.raf=requestAnimationFrame(loop);};
+        const start=()=>{if(state.stopped)return;if(!host.isConnected){stop();return;}if(animate&&typeof ResizeObserver==='function'){state.observer=new ResizeObserver(()=>{state.resizeDirty=true;});state.observer.observe(host);}resize();if(animate)state.raf=requestAnimationFrame(loop);else draw(performance.now());};
+        if(animate&&spec.delay)state.timer=setTimeout(start,spec.delay);else start();
+      }
+    }
+
     _renderAdditionalImages(scene, animate=true, sound=true) {
       const items=scene?.presentation?.additionalImages;
       if(!Array.isArray(items)||!items.length||!this.els?.stage)return;
@@ -4151,6 +4195,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const scenes = this.document.scenes;
       const active = scenes[this._simultaneousBounds(this.index).start];
       this._renderAdditionalImages(scenes[this.index], true && this._audioRenderMode!=='cover', (this._audioRenderMode==='advance'||this._audioRenderMode==='load'));
+      this._renderSceneParticles(scenes[this.index], this._audioRenderMode!=='cover');
 
       // Spatial/audio Scene boundary guard.
       // Commit this synchronously on arrival so a rapid second tap cannot pass

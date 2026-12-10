@@ -14936,6 +14936,39 @@ function startInlineTextEdit(field='text',targetEl=null){
     };
     host.appendChild(manage);
   }
+  const sceneParticleSelection=new WeakMap();
+  function sceneParticlesCard(scene,rerender){
+    const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='パーティクル（任意）';card.append(summary);
+    const layers=Array.isArray(scene.presentation?.particles)?scene.presentation?.particles:[];
+    card.open=layers.length>0;
+    const selected=layers.find(x=>x.id===sceneParticleSelection.get(scene))||layers[0];
+    
+    const save=()=>{scheduleDraftSave(60);refreshLivePlayer({preserveSheet:true,previewEntrance:false});rerender();};
+    const change=fn=>{captureUndo('パーティクル設定を元に戻せます');scene.presentation ||= {};fn();save();};
+    const uid=()=>globalThis.crypto?.randomUUID?.()||'particle-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='雪・桜・雨・きらめきを読書画面に重ねます。次のSceneで停止します。';card.append(note);
+    const list=document.createElement('select');list.setAttribute('aria-label','パーティクルレイヤー');
+    for(const [i,item] of layers.entries()){const names={snow:'雪',sakura:'桜',rain:'雨',sparkle:'きらめき',custom:'独自画像'};list.add(new Option(`${i+1}　${names[item.kind]||'パーティクル'}`,item.id));}
+    if(!layers.length)list.add(new Option('パーティクルなし',''));
+    list.value=selected?.id||'';list.onchange=()=>{sceneParticleSelection.set(scene,list.value);rerender();};card.append(list);
+    const make=(kind='snow')=>({id:uid(),kind,count:kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,size:100,speed:100,opacity:55,drift:kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,delay:0,front:false});
+    card.append(desktopAction('＋ パーティクルを追加',()=>{if(layers.length>=8){appAlert('パーティクルは1Scene8個までです。');return;}change(()=>{const item=make('snow');scene.presentation.particles=[...layers,item];sceneParticleSelection.set(scene,item.id);});}));
+    if(!selected)return card;
+    const field=(label,value,min,max,step,fn)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.value=value;input.min=min;input.max=max;input.step=step;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))fn(Math.max(min,Math.min(max,Number(input.value))));};wrap.append(cap,input);card.append(wrap);};
+    card.append(desktopDetailSelect('種類',[['snow','雪'],['sakura','桜'],['rain','雨'],['sparkle','きらめき']],selected.kind||'snow',v=>change(()=>{selected.kind=v;})));
+    field('密度（個）',selected.count??38,4,260,1,v=>change(()=>{selected.count=v;}));
+    field('大きさ（%）',selected.size??100,20,300,1,v=>change(()=>{selected.size=v;}));
+    field('速さ（%）',selected.speed??100,20,300,1,v=>change(()=>{selected.speed=v;}));
+    field('透明度（%）',selected.opacity??55,0,100,1,v=>change(()=>{selected.opacity=v;}));
+    field('流れ・風（%）',selected.drift??0,-100,100,1,v=>change(()=>{selected.drift=v;}));
+    field('開始遅延（秒）',(selected.delay||0)/1000,0,30,.1,v=>change(()=>{selected.delay=Math.round(v*1000);}));
+    card.append(desktopDetailSelect('重なり順',[['back','本文の後ろ'],['front','本文の前']],selected.front?'front':'back',v=>change(()=>{selected.front=v==='front';})));
+    const reorder=delta=>{const i=layers.indexOf(selected),j=i+delta;if(j<0||j>=layers.length)return;change(()=>{[layers[i],layers[j]]=[layers[j],layers[i]];});};
+    const back=desktopAction('背面へ（粒子内）',()=>reorder(-1)),front=desktopAction('前面へ（粒子内）',()=>reorder(1));back.disabled=layers[0]===selected;front.disabled=layers.at(-1)===selected;
+    card.append(desktopAction('パーティクルを複製',()=>{if(layers.length>=8){appAlert('パーティクルは1Scene8個までです。');return;}change(()=>{const item=clone(selected);item.id=uid();scene.presentation.particles=[...layers,item];sceneParticleSelection.set(scene,item.id);});}),back,front,desktopAction('パーティクルを削除',()=>change(()=>{scene.presentation.particles=layers.filter(x=>x!==selected);sceneParticleSelection.delete(scene);})));
+    card.append(desktopAction('演出を再生',()=>refreshLivePlayer({preserveSheet:true,previewEntrance:true})),desktopAction('演出を停止',()=>player?._stopSceneParticles?.()));
+    return card;
+  }
   const additionalImageSelection=new WeakMap();
   function additionalImagesCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';
@@ -19223,7 +19256,7 @@ function openDesktopTextDetail(){
     panes.effect.appendChild(rpgDisclosure);
     if(!inlineExistingDetail('background',panes.background))panes.background.appendChild(bgCard);
     panes.image.appendChild(sceneImageCard);
-    if(!mangaActive())panes.image.appendChild(additionalImagesCard(scene,()=>renderDesktopLivePanel()));
+    if(!mangaActive())panes.image.append(additionalImagesCard(scene,()=>renderDesktopLivePanel()),sceneParticlesCard(scene,()=>renderDesktopLivePanel()));
     if(!inlineExistingDetail('audio',panes.audio))panes.audio.appendChild(audioCard);
     const timingPanel=buildDesktopTimingPanel();
     if(timingPanel)panes.timing.appendChild(timingPanel);
@@ -20207,7 +20240,7 @@ function openDesktopTextDetail(){
           if(current.bundleLayout==='ring'&&sceneImagePages(current).length>1)[opts,rounded,shadow].forEach(field=>field.style.display='none');
           liveEditSheetBody.append(opts,rounded,shadow,tapAction,pageCount);if(sceneImagePages(current).length>1)liveEditSheetBody.append(pageDirection);if((current.tapAction||((current.fullscreen===false)?'none':'fullscreen'))==='viewRec')liveEditSheetBody.append(makeViewRecAuthoringField(current,data=>{captureUndo('VIEW RECの記録を元に戻せます');saveSceneImageViewPoints(p.image,data);scheduleDraftSave(40);refreshLivePlayer();renderMobileSceneImagePanel();}));liveEditSheetBody.append(alt,caption);
         }
-        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel));
+        if(!mangaActive())liveEditSheetBody.append(additionalImagesCard(scene,renderMobileSceneImagePanel),sceneParticlesCard(scene,renderMobileSceneImagePanel));
       };
       installVisualHeaderTabs('background');
       const actions=document.createElement('div');actions.className='live-edit-choice-row';
