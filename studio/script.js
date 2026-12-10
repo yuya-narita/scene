@@ -15004,6 +15004,34 @@ function startInlineTextEdit(field='text',targetEl=null){
     for(const control of card.querySelectorAll('input,select'))control.dataset.historyIgnore='true';
     input.addEventListener('input',update);update();return card;
   }
+  // Phase 8-C-4D: authoring shortcuts only. Persist ordinary particle fields, not preset IDs.
+  const sceneParticlePresets=[
+    ['snow','雪・静かな降雪','ゆっくり降る雪。', {kind:'snow',count:38,size:80,speed:65,opacity:65,drift:12}],
+    ['blizzard','雪・吹雪','斜めに吹き抜ける雪。',{kind:'snow',motion:'side',emitter:'left',direction:25,spread:22,count:95,size:70,speed:350,opacity:70,drift:20}],
+    ['sakura','桜・花吹雪','花びらが横方向に流れる。',{kind:'sakura',motion:'side',emitter:'left',direction:25,spread:55,count:48,size:100,speed:110,opacity:85,drift:30}],
+    ['rain','雨・豪雨','斜めに強く降る雨。',{kind:'rain',count:100,size:110,speed:300,opacity:65,drift:-35}],
+    ['float','浮遊・光の粒','空間を漂う小さな光。',{kind:'sparkle',motion:'float',emitter:'all',count:32,size:60,speed:28,opacity:65}],
+    ['heat','上昇・熱気','下から湧き上がり大きくなる粒子。',{kind:'snow',motion:'up',emitter:'bottom',spread:45,count:35,size:70,speed:95,opacity:30,acceleration:-55,startScale:35,endScale:240,life:4}],
+    ['orbit','旋回・魔法陣風','中心を回る光の粒。',{kind:'sparkle',motion:'orbit',count:40,size:75,speed:125,opacity:80,drift:50,trail:.2,trailOpacity:45,life:8}],
+    ['spiral','螺旋・エネルギー吸収','光が中心へ集まる。',{kind:'sparkle',motion:'spiralIn',count:55,size:80,speed:240,opacity:85,drift:65,acceleration:100,startScale:130,endScale:15,trail:.15,life:3}],
+    ['spiralOut','螺旋・エネルギー拡散','中心から渦を巻いて広がる。',{kind:'sparkle',motion:'spiralOut',count:55,size:85,speed:230,opacity:80,drift:65,startScale:50,endScale:140,trail:.15,life:3}],
+    ['burst','放射・爆発（1回）','中心から一度だけ飛び散る。',{kind:'sparkle',motion:'burst',emitter:'point',count:85,size:100,speed:500,opacity:95,acceleration:-75,startScale:180,endScale:0,emission:'once',life:1.5,trail:.15}],
+    ['pulse','放射・衝撃波（間欠）','一定間隔で中心から広がる。',{kind:'sparkle',motion:'burst',emitter:'point',count:60,size:75,speed:320,opacity:85,acceleration:-40,startScale:40,endScale:0,emission:'interval',interval:2.5,life:1.4}],
+    ['forward','奥行き・前進','粒子の間を前へ進む。',{kind:'snow',motion:'depthForward',count:75,size:65,speed:140,opacity:75,depthSpread:120}],
+    ['back','奥行き・後退','粒子が遠くへ離れていく。',{kind:'snow',motion:'depthBack',count:75,size:65,speed:140,opacity:75,depthSpread:120}],
+    ['warp','ワープ・高速移動','消失点から光跡が伸びる。',{kind:'sparkle',motion:'warp',count:75,size:70,speed:1100,opacity:80,depthSpread:125,depthTrail:140}],
+    ['zigzag','ジグザグ・電撃風','折れ曲がって走る粒子（稲妻本体ではありません）。',{kind:'sparkle',motion:'zigzag',emitter:'left',direction:0,spread:12,zigzagStrength:160,count:24,size:80,speed:650,opacity:90,trail:.2,life:2}],
+    ['single','単体・ゆっくり旋回','独自画像にも使える1粒の動き。',{kind:'sparkle',motion:'orbit',count:1,size:100,speed:1,opacity:85,drift:30}]
+  ];
+  const sceneParticlePresetKeys=['kind','count','size','speed','opacity','drift','motion','emitter','originX','originY','direction','spread','zigzagStrength','depthSpread','depthTrail','acceleration','startScale','endScale','trail','trailOpacity','emission','life','interval'];
+  function applySceneParticlePreset(target,preset,keepKind){
+    const kind=target.kind;
+    for(const key of sceneParticlePresetKeys)delete target[key];
+    Object.assign(target,preset);
+    if(keepKind&&kind)target.kind=kind;
+    return target;
+  }
+  const sceneParticlePresetChoice=new WeakMap();
   const sceneParticleSelection=new WeakMap();
   function sceneParticlesCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='パーティクル（任意）';card.append(summary);
@@ -15027,6 +15055,21 @@ function startInlineTextEdit(field='text',targetEl=null){
     list.value=selected?.id||'';list.onchange=()=>{sceneParticleSelection.set(scene,list.value);rerender();};card.append(list);
     const make=(kind='snow')=>({id:uid(),kind,count:kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,size:100,speed:100,opacity:55,drift:kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,delay:0,front:false});
     card.append(desktopAction('＋ パーティクルを追加',()=>{if(layers.length>=8){appAlert('パーティクルは1Scene8個までです。');return;}change(()=>{const item=make('snow');scene.presentation.particles=[...layers,item];sceneParticleSelection.set(scene,item.id);});}));
+    // Keep the choice local to the editor. Selecting alone never edits the Scene.
+    const presets=document.createElement('details');presets.className='desktop-live-card';presets.open=!selected;
+    const presetSummary=document.createElement('summary');presetSummary.textContent='演出プリセット';presets.append(presetSummary);
+    const choice=sceneParticlePresetChoice.get(scene)||sceneParticlePresets[0][0];
+    const picker=desktopDetailSelect('演出を選択',sceneParticlePresets.map(([id,name])=>[id,name]),choice,()=>updatePreset());
+    const presetSelect=picker.querySelector('select');presetSelect.dataset.historyIgnore='true';presets.append(picker);
+    const description=document.createElement('p');description.className='manga-live-note';description.setAttribute('aria-live','polite');presets.append(description);
+    const keepWrap=document.createElement('label');keepWrap.className='desktop-text-detail-field';
+    const keep=document.createElement('input');keep.type='checkbox';keep.checked=selected?.kind==='custom';keep.dataset.historyIgnore='true';keepWrap.append(keep,document.createTextNode('現在の素材を維持して演出設定を適用'));if(selected)presets.append(keepWrap);
+    const currentPreset=()=>sceneParticlePresets.find(p=>p[0]===presetSelect.value);
+    const updatePreset=()=>{const p=currentPreset();if(!p)return;sceneParticlePresetChoice.set(scene,p[0]);description.textContent=p[2]+'　適用後は各設定を自由に調整できます。';};
+    const validPresetContext=()=>workingDocument?.scenes?.includes(scene)&&liveEditScene().scene===scene&&!mangaActive();
+    const addPreset=desktopAction('プリセットを新規追加',()=>{const p=currentPreset();if(!p||!validPresetContext())return;const now=scene.presentation?.particles||[];if(now.length>=8){appAlert('パーティクルは1Scene8個までです。');return;}change(()=>{const item=applySceneParticlePreset(make(p[3].kind),p[3],false);scene.presentation.particles=[...now,item];sceneParticleSelection.set(scene,item.id);});});addPreset.disabled=layers.length>=8;presets.append(addPreset);
+    if(selected){const applyPreset=desktopAction('選択中の粒子に適用',()=>{const p=currentPreset();if(!p||!validPresetContext()||!scene.presentation?.particles?.includes(selected))return;change(()=>applySceneParticlePreset(selected,p[3],keep.checked));});presets.append(applyPreset);}
+    const presetNote=document.createElement('p');presetNote.className='manga-live-note';presetNote.textContent='適用は1回のUNDOで戻せます。既存粒子への適用では開始遅延・再生時間・重なり順・独自画像・Scene間の継続を維持します。';presets.append(presetNote);updatePreset();card.append(presets);
     if(!selected)return card;
     const field=(label,value,min,max,step,fn)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.value=value;input.min=min;input.max=max;input.step=step;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))fn(Math.max(min,Math.min(max,Number(input.value))));};wrap.append(cap,input);card.append(wrap);};
     card.append(desktopDetailSelect('種類',[['snow','雪'],['sakura','桜'],['rain','雨'],['sparkle','きらめき'],['custom','独自画像']],selected.kind||'snow',v=>change(()=>{selected.kind=v;})));
