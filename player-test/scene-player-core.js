@@ -4223,7 +4223,7 @@ function spawnMotion(p,s,w,h,initial=false){
   const angle=s.direction*Math.PI/180;
   let a=angle+(rand()-.5)*s.spread*Math.PI/180;
   let x=rand()*w,y=rand()*h;
-  const source=(m==='inward'&&e==='point')?'all':e==='auto'?({up:'bottom',down:'top',side:'edge',burst:'point',orbit:'point',inward:'all',float:'all'}[m]||'all'):e;
+  const source=(['inward','spiralIn'].includes(m)&&e==='point')?'all':e==='auto'?({up:'bottom',down:'top',side:'edge',burst:'point',orbit:'point',inward:'all',float:'all',spiralIn:'all',spiralOut:'point',zigzag:'edge'}[m]||'all'):e;
   if(source==='top')y=-margin;
   else if(source==='bottom')y=h+margin;
   else if(source==='left')x=-margin;
@@ -4239,7 +4239,12 @@ function spawnMotion(p,s,w,h,initial=false){
   const orbitAngle=rand()*Math.PI*2;
   if(m==='orbit'&&(e==='auto'||e==='point')){x=cx+Math.cos(orbitAngle)*radius;y=cy+Math.sin(orbitAngle)*radius;}
   Object.assign(p,{x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,motionAge:0,motionLife:3+rand()*7,motionSpeed:speed});
-  if(m==='orbit'){p.orbitRadius=Math.max(8,Math.hypot(x-cx,y-cy));p.orbitAngle=Math.atan2(y-cy,x-cx);}
+  if(['orbit','spiralIn','spiralOut'].includes(m)){
+    p.orbitRadius=Math.max(8,Math.hypot(x-cx,y-cy));p.orbitAngle=Math.atan2(y-cy,x-cx);
+    if(m==='spiralOut'&&source==='point'){p.orbitAngle=orbitAngle;p.orbitRadius=initial?8+rand()*radius:8;}
+    if(m!=='orbit'){p.x=cx+Math.cos(p.orbitAngle)*p.orbitRadius;p.y=cy+Math.sin(p.orbitAngle)*p.orbitRadius;}
+  }
+  if(m==='zigzag'){p.zigAngle=a;p.zigPhase=rand()*2;p.zigX=x;p.zigY=y;}
   if(initial && ['up','down','side'].includes(m) && (e==='auto'||e==='all')){p.x=rand()*w;p.y=rand()*h;}
   return p;
 }
@@ -4249,6 +4254,21 @@ function stepMotion(p,s,w,h,dt,now){
   if(m==='orbit'){
     const ox=p.x,oy=p.y;p.orbitAngle+=s.speed*t*(s.drift<0?-1:1)*.8;
     p.x=cx+Math.cos(p.orbitAngle)*p.orbitRadius;p.y=cy+Math.sin(p.orbitAngle)*p.orbitRadius;
+    p.vx=(p.x-ox)/t;p.vy=(p.y-oy)/t;
+  }else if(m==='spiralIn'||m==='spiralOut'){
+    const ox=p.x,oy=p.y, sign=m==='spiralIn'?-1:1;
+    p.orbitRadius+=sign*p.motionSpeed*t*.65;
+    if(p.orbitRadius<5||p.orbitRadius>Math.hypot(Math.max(cx,w-cx),Math.max(cy,h-cy))+80){spawnMotion(p,s,w,h);return;}
+    p.orbitAngle=(p.orbitAngle+s.speed*t*(s.drift<0?-1:1)*1.3)%(Math.PI*2);
+    p.x=cx+Math.cos(p.orbitAngle)*p.orbitRadius;p.y=cy+Math.sin(p.orbitAngle)*p.orbitRadius;
+    p.vx=(p.x-ox)/t;p.vy=(p.y-oy)/t;
+  }else if(m==='zigzag'){
+    const ox=p.x,oy=p.y,a=p.zigAngle,dist=p.motionSpeed*t;
+    const amplitude=Math.max(2,Math.min(80,Math.min(w,h)*.055))*s.zigzagStrength;
+    p.zigPhase=(p.zigPhase+dist/Math.max(12,Math.min(w,h)*.10))%2;
+    const offset=(1-2*Math.abs(p.zigPhase-1))*amplitude;
+    p.zigX+=(Math.cos(a)*dist+s.drift*18*t);p.zigY+=Math.sin(a)*dist;
+    p.x=p.zigX-Math.sin(a)*offset;p.y=p.zigY+Math.cos(a)*offset;
     p.vx=(p.x-ox)/t;p.vy=(p.y-oy)/t;
   }else if(m==='inward'){
     const dx=cx-p.x,dy=cy-p.y,d=Math.hypot(dx,dy);
@@ -4274,11 +4294,11 @@ function paintMotion(ctx,p,s,sprite,now,dt){
 
       for(const item of valid){
         const kind=item.kind;
-        const spec={kind,count:Math.round(num(item.count,kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,4,260)),size:num(item.size,100,20,300)/100,speed:num(item.speed,100,20,300)/100,opacity:num(item.opacity,55,0,100)/100,drift:num(item.drift,kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,-100,100)/100,delay:num(item.delay,0,0,30000),duration:num(item.duration,0,0,120000),rotation:item.rotation!==false};
-        spec.motion=['down','up','side','burst','inward','orbit','float'].includes(item.motion)?item.motion:'legacy';
+        const spec={kind,count:Math.round(num(item.count,kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,4,260)),size:num(item.size,100,20,300)/100,speed:num(item.speed,100,20,2000)/100,opacity:num(item.opacity,55,0,100)/100,drift:num(item.drift,kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,-100,100)/100,delay:num(item.delay,0,0,30000),duration:num(item.duration,0,0,120000),rotation:item.rotation!==false};
+        spec.motion=['down','up','side','burst','inward','orbit','float','spiralIn','spiralOut','zigzag'].includes(item.motion)?item.motion:'legacy';
         spec.emitter=['auto','all','top','bottom','left','right','point'].includes(item.emitter)?item.emitter:'auto';
         spec.originX=num(item.originX,50,0,100)/100;spec.originY=num(item.originY,50,0,100)/100;
-        spec.direction=num(item.direction,0,0,360);spec.spread=num(item.spread,30,0,180);
+        spec.direction=num(item.direction,0,0,360);spec.spread=num(item.spread,30,0,180);spec.zigzagStrength=num(item.zigzagStrength,100,0,200)/100;
         if(!spec.opacity||(kind==='custom'&&!item.image?.src))continue;
         let sprite=null;if(kind==='custom'){sprite=new Image();sprite.decoding='async';}
         const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='sp-scene-particles';host.setAttribute('aria-hidden','true');
