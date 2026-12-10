@@ -14250,6 +14250,7 @@ function startInlineTextEdit(field='text',targetEl=null){
   }
   function liveEditRenderAt(index,{preserveSheet=true,preserveDesktopEditor=false,previewEntrance=true}={}){
     if(!player||!workingDocument?.scenes?.length)return;
+    effectPositionCleanup?.(false,false,Number(index)===player.index);
     removeLiveDisappearEditTarget();
     const target=Math.max(0,Math.min(Number(index)||0,workingDocument.scenes.length-1));
     const wasOpen=liveEditSheet&&!liveEditSheet.hidden;
@@ -15089,6 +15090,56 @@ function startInlineTextEdit(field='text',targetEl=null){
   // Environment effects are separate from particle layers and their presets.
   const sceneEnvironmentDisclosure=new WeakMap(),sceneEnvironmentDetail=new WeakMap();
   const sceneProjectileDisclosure=new WeakMap(),sceneProjectileDetail=new WeakMap();
+  // 8-C-5A-3: editor-only, transactional direct placement. All coordinates use the same stage as Core.
+  var effectPositionCleanup=null;
+  function openEffectPositionEditor(scene,item,type,rerender){
+    effectPositionCleanup?.();
+    const core=player,stage=core?.els?.stage,host=core?.host,doc=workingDocument;
+    const valid=()=>player===core&&workingDocument===doc&&doc?.scenes?.[core?.index]===scene&&liveEditEnabled&&!playerScreen?.hidden&&stage?.isConnected&&core.els?.stage===stage&&(type==='particle'?scene.presentation?.particles?.includes(item):scene.presentation?.[type]===item);
+    if(!stage||!host||!valid())return;
+    if(framePositionDragCleanup)finishFramePositionDrag({skipRefresh:true});
+    const lightning=type==='particle'&&item.motion==='lightning',radial=lightning&&item.lightningMode==='radial',projectile=type==='projectile',environment=type==='environment';
+    const endpoints=projectile||(lightning&&!radial);
+    const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+    const num=(k,d,lo=0,hi=100)=>typeof item[k]==='number'&&Number.isFinite(item[k])?clamp(item[k],lo,hi):d;
+    const fields=projectile?{x:num('x',15),y:num('y',75),targetX:num('targetX',85),targetY:num('targetY',35)}:environment?{x:num('x',50),y:num('y',100),width:num('width',item.mode==='pillar'?35:100,5,200),height:num('height',item.mode==='screen'?100:item.mode==='pillar'?65:35,5,150)}:{originX:num('originX',50),originY:num('originY',lightning?0:50),...(radial?{lightningRadius:num('lightningRadius',70,5,150)}:lightning?{lightningTargetX:num('lightningTargetX',50),lightningTargetY:num('lightningTargetY',100)}:{})};
+    const initial={...fields};let active='a',drag=null,raf=0,closed=false,lastW=0,lastH=0;
+    const sheetWasOpen=!!(liveEditSheet&&!liveEditSheet.hidden),sheetClasses=['live-edit-sheet-open','mobile-live-detail-open'].filter(c=>document.body.classList.contains(c));
+    if(sheetWasOpen){liveEditSheet.hidden=true;for(const c of sheetClasses)document.body.classList.remove(c);}
+    core.stopAuto?.();host.classList.add('sp-direct-layout-editing');
+    const overlay=document.createElement('div');overlay.className='effect-position-guide';overlay.style.cssText='position:absolute;inset:0;z-index:1000;touch-action:none;user-select:none;overflow:hidden;pointer-events:auto;';
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.style.cssText='position:absolute;inset:0;width:100%;height:100%;touch-action:none;';overlay.append(svg);
+    const toolbar=document.createElement('div');toolbar.style.cssText='position:absolute;left:8px;right:8px;bottom:clamp(54px,10%,100px);display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:7px;background:rgba(15,23,36,.88);border-radius:12px;color:white;font:12px sans-serif;touch-action:manipulation;';overlay.append(toolbar);
+    const hint=document.createElement('div');hint.style.cssText='position:absolute;top:clamp(50px,10%,90px);left:50%;transform:translateX(-50%);max-width:92%;padding:6px 9px;border-radius:9px;background:rgba(15,23,36,.85);color:white;font:11px sans-serif;text-align:center;pointer-events:none;';overlay.append(hint);
+    const modes=[['a',endpoints?'A 発射・始点':'中心・発生位置'],...(endpoints?[['b','B 着弾・終点']]:[]),...(radial?[['r','放電半径']]:[]),...(environment?[['w','幅'],['h','高さ']]:[])];
+    const modeButtons=new Map();function button(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='border:1px solid #8294a5;border-radius:7px;padding:7px 9px;background:#263749;color:white;font:inherit;cursor:pointer;touch-action:manipulation;';b.onclick=e=>{e.preventDefault();e.stopPropagation();fn();};toolbar.append(b);return b;}
+    function choose(k){active=k;for(const [key,b] of modeButtons){b.style.background=key===k?'#dceaff':'#263749';b.style.color=key===k?'#16253a':'white';b.setAttribute('aria-pressed',String(key===k));}paint();}
+    for(const [k,label] of modes)modeButtons.set(k,button(label,()=>choose(k)));
+    button('キャンセル',()=>finish(false));button('保存',()=>finish(true));button('保存して再生',()=>finish(true,true));
+    const ak=projectile||environment?['x','y']:['originX','originY'],bk=projectile?['targetX','targetY']:['lightningTargetX','lightningTargetY'];
+    function shape(tag,attrs){const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));svg.append(el);return el;}
+    function paint(){if(closed)return;const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;lastW=w;lastH=h;svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.replaceChildren();const a=[fields[ak[0]]*w/100,fields[ak[1]]*h/100],b=endpoints?[fields[bk[0]]*w/100,fields[bk[1]]*h/100]:null;
+      const line=(tag,attrs)=>shape(tag,{fill:'none',stroke:'#fff', 'stroke-width':1.5,'stroke-dasharray':'5 5',...attrs});
+      const marker=(k,p,label,color)=>{const x=clamp(p[0],13,w-13),y=clamp(p[1],13,h-13);if(x!==p[0]||y!==p[1])line('line',{x1:p[0],y1:p[1],x2:x,y2:y});const g=shape('g',{'data-guide-handle':k,style:'cursor:grab'});const add=(tag,attrs)=>{const node=document.createElementNS(ns,tag);for(const [key,v] of Object.entries(attrs))node.setAttribute(key,v);g.append(node);return node;};add('circle',{cx:x,cy:y,r:19,fill:'transparent'});add('circle',{cx:x,cy:y,r:11,fill:'#142132','fill-opacity':.8,stroke:color,'stroke-width':active===k?3:2});add('path',{d:`M${x-15} ${y}h30 M${x} ${y-15}v30`,stroke:color,'stroke-width':1.2});const t=add('text',{x,y:y<38?y+30:y-20,'text-anchor':'middle',fill:'#fff',stroke:'#172232','stroke-width':3,'paint-order':'stroke','font-size':12,'font-weight':700,'pointer-events':'none'});t.textContent=label;};
+      if(b){const arc=projectile?num('arc',0,-100,100)/100:0;line('path',{d:`M${a[0]} ${a[1]} Q${(a[0]+b[0])/2} ${(a[1]+b[1])/2-arc*h} ${b[0]} ${b[1]}`});if(projectile&&item.impact!==false)line('circle',{cx:b[0],cy:b[1],r:Math.min(w,h)*num('size',14,1,60)/100*.5*5,stroke:'#ffb85a'});}
+      if(radial)line('circle',{cx:a[0],cy:a[1],r:Math.min(w,h)*fields.lightningRadius/100,stroke:'#9bd6ff'});
+      if(environment)line('rect',{x:a[0]-w*fields.width/200,y:a[1]-h*fields.height/100,width:w*fields.width/100,height:h*fields.height/100,stroke:'#ffb85a'});
+      marker('a',a,endpoints?'A':'中心','#ffcc67');if(b)marker('b',b,'B','#ff8585');
+      if(radial)marker('r',[a[0]+(a[0]>w/2?-1:1)*Math.min(w,h)*fields.lightningRadius/100,a[1]],'半径','#9bd6ff');
+      if(environment){marker('w',[a[0]+(a[0]>w/2?-1:1)*w*fields.width/200,a[1]],'幅','#9bd6ff');marker('h',[a[0],a[1]-h*fields.height/100],'高さ','#d9baff');}
+      hint.textContent=`${modes.find(m=>m[0]===active)?.[1]||''}：タップ・ドラッグで調整`;
+    }
+    function update(e){const r=svg.getBoundingClientRect();if(!r.width||!r.height)return;const x=clamp((e.clientX-r.left)/r.width*100,0,100),y=clamp((e.clientY-r.top)/r.height*100,0,100),round=v=>Math.round(v*10)/10;
+      if(active==='a'||active==='b'){const keys=active==='a'?ak:bk;fields[keys[0]]=round(x);fields[keys[1]]=round(y);}else if(active==='r'){const w=stage.clientWidth,h=stage.clientHeight;fields.lightningRadius=round(clamp(Math.hypot((x-fields[ak[0]])*w/100,(y-fields[ak[1]])*h/100)/Math.min(w,h)*100,5,150));}else if(active==='w')fields.width=round(clamp(Math.abs(x-fields.x)*2,5,200));else if(active==='h')fields.height=round(clamp(fields.y-y,5,150));paint();}
+    svg.addEventListener('pointerdown',e=>{if(drag!==null||e.button!==0)return;e.preventDefault();e.stopPropagation();const key=e.target.closest?.('[data-guide-handle]')?.getAttribute('data-guide-handle');if(key)choose(key);drag=e.pointerId;svg.setPointerCapture?.(drag);if(!key)update(e);});
+    svg.addEventListener('pointermove',e=>{if(drag!==e.pointerId)return;e.preventDefault();e.stopPropagation();update(e);});
+    const release=e=>{if(drag!==e.pointerId)return;e.preventDefault();e.stopPropagation();drag=null;};svg.addEventListener('pointerup',release);svg.addEventListener('pointercancel',release);svg.addEventListener('lostpointercapture',()=>{drag=null;});
+    for(const name of ['click','dblclick','pointerdown','pointerup','pointermove','touchstart','touchmove','touchend'])overlay.addEventListener(name,e=>e.stopPropagation());
+    const keydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish(false);}else if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter'].includes(e.key)&&!overlay.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();}};document.addEventListener('keydown',keydown,true);
+    function finish(save=false,replay=false,restore=true){if(closed)return;closed=true;cancelAnimationFrame(raf);overlay.remove();document.removeEventListener('keydown',keydown,true);host.classList.remove('sp-direct-layout-editing');if(effectPositionCleanup===finish)effectPositionCleanup=null;const ok=valid();if(restore&&ok&&sheetWasOpen){liveEditSheet.hidden=false;for(const c of sheetClasses)document.body.classList.add(c);}if(!save||!ok)return;if(Object.keys(fields).some(k=>fields[k]!==initial[k])){captureUndo('エフェクト位置の変更を元に戻せます');for(const k of Object.keys(fields))if(fields[k]!==initial[k])item[k]=fields[k];scheduleDraftSave(60);}refreshLivePlayer({preserveSheet:true,previewEntrance:replay});rerender();}
+    effectPositionCleanup=finish;stage.append(overlay);choose('a');const watch=()=>{if(!valid()||!overlay.isConnected){finish(false,false,false);return;}if(stage.clientWidth!==lastW||stage.clientHeight!==lastH)paint();raf=requestAnimationFrame(watch);};raf=requestAnimationFrame(watch);
+  }
+
   function sceneProjectileCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='発射体エフェクト（任意）';card.append(summary);
     const item=scene.presentation?.projectile;card.open=sceneProjectileDisclosure.get(scene)??Boolean(item);card.addEventListener('toggle',()=>{if(card.isConnected)sceneProjectileDisclosure.set(scene,card.open);});
@@ -15097,6 +15148,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     const note=document.createElement('p');note.className='manga-live-note';note.textContent='素材不要の火球。始点から終点へ飛翔し、着弾します。環境の炎とは独立しています。';card.append(note);
     if(!item){card.append(desktopAction('＋ 火球を追加',()=>change(p=>{p.projectile=defaults();})));return card;}
     const field=(parent,key,label,def,min,max,step=1)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=item[key]??def;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(p=>{p.projectile[key]=Math.max(min,Math.min(max,Number(input.value)));});};wrap.append(cap,input);parent.append(wrap);};
+    card.append(desktopAction('プレビューで発射・着弾位置を調整',()=>openEffectPositionEditor(scene,item,'projectile',rerender)));
     card.append(desktopDetailSelect('火球の色',[['orange','通常の炎'],['blue','青い炎'],['violet','紫の炎']],item.tone||'orange',v=>change(p=>{p.projectile.tone=v;})));
     field(card,'x','始点 横（%）',15,0,100);field(card,'y','始点 縦（%）',75,0,100);field(card,'targetX','終点 横（%）',85,0,100);field(card,'targetY','終点 縦（%）',35,0,100);field(card,'size','火球の大きさ（%）',14,1,60);field(card,'flight','飛翔時間（秒）',.8,.1,15,.1);
     const detail=document.createElement('details');detail.className='desktop-live-card particle-setting-section';const head=document.createElement('summary');head.textContent='軌道・尾・時間・着弾設定';detail.append(head);detail.open=sceneProjectileDetail.get(scene)||false;detail.addEventListener('toggle',()=>{if(detail.isConnected)sceneProjectileDetail.set(scene,detail.open);});card.append(detail);
@@ -15113,6 +15165,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     const note=document.createElement('p');note.className='manga-live-note';note.textContent='素材不要の炎。パーティクルとは独立して継続・停止できます。';card.append(note);
     card.append(desktopDetailSelect('Scene間の継続',[['auto','通常（未設定なら前から継続）'],['carry','このSceneの環境演出を継続'],['stop','このSceneで環境演出を停止']],scene.presentation?.environmentFlow||'auto',v=>change(p=>{if(v==='auto')delete p.environmentFlow;else p.environmentFlow=v;})));
     if(!item){card.append(desktopAction('＋ 炎を追加',()=>change(p=>{p.environment=defaults('ground');if(p.environmentFlow==='stop')delete p.environmentFlow;})));return card;}
+    card.append(desktopAction('プレビューで炎の位置・範囲を調整',()=>openEffectPositionEditor(scene,item,'environment',rerender)));
     card.append(desktopDetailSelect('炎の形状',[['ground','地面から燃え上がる'],['pillar','火柱'],['screen','画面全体の炎']],item.mode||'ground',v=>change(p=>{const d=defaults(v);Object.assign(p.environment,{mode:v,width:d.width,height:d.height});})));
     card.append(desktopDetailSelect('炎の色',[['orange','通常の炎'],['blue','青い炎'],['violet','紫の炎'],['dark','闇の炎']],item.tone||'orange',v=>change(p=>{p.environment.tone=v;})));
     const field=(parent,key,label,def,min,max,step=1)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=item[key]??def;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(p=>{p.environment[key]=Math.max(min,Math.min(max,Number(input.value)));});};wrap.append(cap,input);parent.append(wrap);};
@@ -15169,6 +15222,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     if(!selected)return card;
     const basic=section('basic','基本設定',true);
     const movement=section('movement','移動・発生位置');
+    if(selected.motion==='lightning'||(selected.motion&&selected.motion!=='legacy'&&(selected.emitter==='point'||['burst','inward','orbit','spiralIn','spiralOut','depthForward','depthBack','warp'].includes(selected.motion))))movement.append(desktopAction('プレビューで発生・中心位置を調整',()=>openEffectPositionEditor(scene,selected,'particle',rerender)));
     const lightning=selected.motion==='lightning';
     const detail=section(lightning?'lightning':'detail',lightning?'稲妻・放電の詳細':'動きの詳細設定');
     const timing=section('timing','発生・時間設定');
@@ -15888,6 +15942,7 @@ function startInlineTextEdit(field='text',targetEl=null){
   }
   function openFramePositionDragEditor(scene){
     if(!scene)return;
+    effectPositionCleanup?.();
     finishFramePositionDrag({skipRefresh:true});
     framePositionDragScene=scene;
     const p=ensurePresentation(scene);p.text||={};
