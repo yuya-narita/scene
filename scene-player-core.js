@@ -4146,7 +4146,25 @@ function makeParticle(spec,w,h){
 }
 
 // Phase 8-C-4A: movement is independent of the particle artwork.
+// Phase 8-C-4B: perspective projection using a bounded virtual depth.
+function isDepthMotion(m){return m==='depthForward'||m==='depthBack'||m==='warp';}
+function projectDepth(p,s,w,h){
+  const scale=1/p.depthZ;
+  p.x=s.originX*w+p.depthX*scale;
+  p.y=s.originY*h+p.depthY*scale;
+  p.depthScale=Math.max(.15,Math.min(4,scale));
+  p.depthAlpha=Math.max(0,Math.min(1,(p.depthZ-.25)*5,(5-p.depthZ)*2));
+}
+function spawnDepth(p,s,w,h,initial){
+  const a=Math.random()*Math.PI*2,r=Math.sqrt(Math.random())*Math.max(w,h)*.85*s.depthSpread;
+  p.depthX=Math.cos(a)*r;p.depthY=Math.sin(a)*r;
+  p.depthZ=initial?.25+Math.random()*4.75:s.motion==='depthBack'?.25:5;
+  p.depthSpeed=(.55+Math.random()*.9)*s.speed*(s.motion==='warp'?2.8:1);
+  projectDepth(p,s,w,h);p.depthPrevX=p.x;p.depthPrevY=p.y;
+  return p;
+}
 function spawnMotion(p,s,w,h,initial=false){
+  if(isDepthMotion(s.motion))return spawnDepth(p,s,w,h,initial);
   const rand=Math.random, m=s.motion, e=s.emitter;
   const cx=s.originX*w,cy=s.originY*h, margin=24;
   const angle=s.direction*Math.PI/180;
@@ -4179,6 +4197,12 @@ function spawnMotion(p,s,w,h,initial=false){
 }
 function stepMotion(p,s,w,h,dt,now){
   const t=dt/1000,cx=s.originX*w,cy=s.originY*h,m=s.motion;
+  if(isDepthMotion(m)){
+    p.depthPrevX=p.x;p.depthPrevY=p.y;
+    p.depthZ+=(m==='depthBack'?1:-1)*p.depthSpeed*t;
+    if(p.depthZ<=.25||p.depthZ>=5){spawnDepth(p,s,w,h,false);return;}
+    projectDepth(p,s,w,h);return;
+  }
   p.motionAge+=t;
   if(m==='orbit'){
     const ox=p.x,oy=p.y;p.orbitAngle+=s.speed*t*(s.drift<0?-1:1)*.8;
@@ -4209,6 +4233,21 @@ function stepMotion(p,s,w,h,dt,now){
   }else{p.x+=(p.vx+s.drift*18)*t;p.y+=p.vy*t;}
   if(m!=='orbit'&&(p.x<-80||p.x>w+80||p.y<-80||p.y>h+80||p.motionAge>p.motionLife))spawnMotion(p,s,w,h);
 }
+function paintDepth(ctx,p,s,sprite,now,dt){
+  if(p.depthAlpha<=0)return;
+  const scale=p.depthScale, alpha=s.opacity*p.depthAlpha;
+  if(s.motion==='warp'&&s.depthTrail>0){
+    const dx=p.x-p.depthPrevX,dy=p.y-p.depthPrevY;
+    const len=Math.hypot(dx,dy),factor=len?Math.min(s.depthTrail*8,Math.max(warpTrailLimit(p,s),1)/len):0;
+    if(factor){ctx.save();ctx.globalAlpha=alpha*.7;ctx.strokeStyle=s.kind==='sparkle'?'#fff5b4':s.kind==='sakura'?'#ffb6c1':'#e0edff';ctx.lineWidth=Math.min(8,Math.max(.6,scale*s.size));ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-dx*factor,p.y-dy*factor);ctx.stroke();ctx.restore();}
+  }
+  // Use the same artwork renderer, with a transient perspective scale.
+  const size=p.size,length=p.length,opacity=s.opacity,vx=p.vx,vy=p.vy;
+  p.size=(size||1)*scale;p.length=(length||12)*scale;s.opacity=alpha;
+  p.vx=p.x-p.depthPrevX;p.vy=p.y-p.depthPrevY;
+  try{paintMotion(ctx,p,s,sprite,now,dt);}finally{p.size=size;p.length=length;s.opacity=opacity;p.vx=vx;p.vy=vy;}
+}
+function warpTrailLimit(p,s){return 100*s.depthTrail;}
 function paintMotion(ctx,p,s,sprite,now,dt){
   if(s.kind==='rain'){
     const norm=Math.hypot(p.vx,p.vy)||1;ctx.strokeStyle=`rgba(220,235,255,${s.opacity*.73})`;ctx.lineWidth=Math.max(.8,1.1*s.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx/norm*p.length,p.y-p.vy/norm*p.length);ctx.stroke();return;
@@ -4224,10 +4263,10 @@ function paintMotion(ctx,p,s,sprite,now,dt){
       for(const item of valid){
         const kind=item.kind;
         const spec={kind,count:Math.round(num(item.count,kind==='rain'?70:kind==='sparkle'?26:kind==='sakura'?28:38,4,260)),size:num(item.size,100,20,300)/100,speed:num(item.speed,100,20,2000)/100,opacity:num(item.opacity,55,0,100)/100,drift:num(item.drift,kind==='rain'?-35:kind==='sakura'?28:kind==='snow'?10:0,-100,100)/100,delay:num(item.delay,0,0,30000),duration:num(item.duration,0,0,120000),rotation:item.rotation!==false};
-        spec.motion=['down','up','side','burst','inward','orbit','float','spiralIn','spiralOut','zigzag'].includes(item.motion)?item.motion:'legacy';
+        spec.motion=['down','up','side','burst','inward','orbit','float','spiralIn','spiralOut','zigzag','depthForward','depthBack','warp'].includes(item.motion)?item.motion:'legacy';
         spec.emitter=['auto','all','top','bottom','left','right','point'].includes(item.emitter)?item.emitter:'auto';
         spec.originX=num(item.originX,50,0,100)/100;spec.originY=num(item.originY,50,0,100)/100;
-        spec.direction=num(item.direction,0,0,360);spec.spread=num(item.spread,30,0,180);spec.zigzagStrength=num(item.zigzagStrength,100,0,200)/100;
+        spec.direction=num(item.direction,0,0,360);spec.spread=num(item.spread,30,0,180);spec.zigzagStrength=num(item.zigzagStrength,100,0,200)/100;spec.depthSpread=num(item.depthSpread,100,20,200)/100;spec.depthTrail=num(item.depthTrail,100,0,200)/100;
         if(!spec.opacity||(kind==='custom'&&!item.image?.src))continue;
         let sprite=null;if(kind==='custom'){sprite=new Image();sprite.decoding='async';}
         const host=document.createElement('div'),canvas=document.createElement('canvas');host.className='sp-scene-particles';host.setAttribute('aria-hidden','true');
@@ -4238,7 +4277,7 @@ function paintMotion(ctx,p,s,sprite,now,dt){
         const state={raf:0,timer:0,endTimer:0,last:0,particles:[],w:0,h:0,resizeDirty:true,observer:null,stopped:false};
         const resize=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;if(w===state.w&&h===state.h)return;state.w=w;state.h=h;const dpr=Math.min(2,globalThis.devicePixelRatio||1,Math.sqrt(1000000/(w*h)));canvas.width=Math.max(1,Math.round(w*dpr));canvas.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);state.particles=Array.from({length:spec.count},()=>{const p=makeParticle(spec,w,h);return spec.motion==='legacy'?p:spawnMotion(p,spec,w,h,true);});};
         const reset=p=>{Object.assign(p,makeParticle(spec,state.w,state.h));p.y=-20-Math.random()*Math.max(40,state.h*.2);};
-  const draw=(now)=>{if(!state.observer||state.resizeDirty){resize();state.resizeDirty=false;}if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';for(const p of state.particles){if(spec.motion!=='legacy'){stepMotion(p,spec,state.w,state.h,dt,now);paintMotion(ctx,p,spec,sprite,now,dt);continue;}if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${spec.opacity*0.73})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='custom'){p.x+=p.vx*dt/1000+Math.sin(now/1000+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;if(sprite?.complete&&sprite.naturalWidth){const scale=p.size/Math.max(sprite.naturalWidth,sprite.naturalHeight),w=sprite.naturalWidth*scale,h=sprite.naturalHeight*scale;ctx.save();ctx.translate(p.x,p.y);if(spec.rotation)ctx.rotate(p.rot);ctx.globalAlpha=spec.opacity;ctx.drawImage(sprite,-w/2,-h/2,w,h);ctx.restore();}if(p.y-p.size>state.h+18||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12;p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
+  const draw=(now)=>{if(!state.observer||state.resizeDirty){resize();state.resizeDirty=false;}if(!state.w||!state.h)return;const last=state.last||now,dt=Math.min(40,Math.max(8,now-last));state.last=now;ctx.clearRect(0,0,state.w,state.h);ctx.globalCompositeOperation='source-over';for(const p of state.particles){if(spec.motion!=='legacy'){stepMotion(p,spec,state.w,state.h,dt,now);if(isDepthMotion(spec.motion))paintDepth(ctx,p,spec,sprite,now,dt);else paintMotion(ctx,p,spec,sprite,now,dt);continue;}if(spec.kind==='rain'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;ctx.strokeStyle=`rgba(220,235,255,${spec.opacity*0.73})`;ctx.lineWidth=Math.max(.8,1.1*spec.size);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-p.vx*0.035,p.y-p.length);ctx.stroke();if(p.y-p.length>state.h||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='custom'){p.x+=p.vx*dt/1000+Math.sin(now/1000+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;if(sprite?.complete&&sprite.naturalWidth){const scale=p.size/Math.max(sprite.naturalWidth,sprite.naturalHeight),w=sprite.naturalWidth*scale,h=sprite.naturalHeight*scale;ctx.save();ctx.translate(p.x,p.y);if(spec.rotation)ctx.rotate(p.rot);ctx.globalAlpha=spec.opacity;ctx.drawImage(sprite,-w/2,-h/2,w,h);ctx.restore();}if(p.y-p.size>state.h+18||p.x<-80||p.x>state.w+80)reset(p,true);}else if(spec.kind==='sakura'){p.x+=p.vx*dt/1000+Math.sin((now/1000)+p.seed)*.18;p.y+=p.vy*dt/1000;p.rot=(p.rot||0)+p.spin*dt/16;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot||0);ctx.globalAlpha=Math.min(1,spec.opacity*(0.45+Math.sin(now/700+p.seed)*0.08+0.62));ctx.fillStyle='rgba(255,182,193,0.92)';ctx.beginPath();ctx.ellipse(-p.size*.18,0,p.size*.38,p.size*.22,Math.PI/4,0,Math.PI*2);ctx.ellipse(p.size*.18,0,p.size*.38,p.size*.22,-Math.PI/4,0,Math.PI*2);ctx.fill();ctx.restore();if(p.y-p.size>state.h+18||p.x<-40||p.x>state.w+40)reset(p,true);}else if(spec.kind==='sparkle'){p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;const tw=(Math.sin(now/280+p.phase)+1)/2;ctx.strokeStyle=`rgba(255,245,180,${spec.opacity*(0.18+tw*0.82)})`;ctx.lineWidth=1;drawStar(ctx,p.x,p.y,p.size*(0.7+tw*.8),now/900+p.phase);if(p.y-p.size>state.h+12||p.x<-20||p.x>state.w+20)reset(p,true);}else{p.x+=p.vx*dt/1000+Math.sin(now/900+p.phase)*0.12;p.y+=p.vy*dt/1000;ctx.fillStyle=`rgba(255,255,255,${spec.opacity*(0.35+0.25*Math.sin(now/800+p.phase)+0.45)})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();if(p.y-p.size>state.h+10||p.x<-20||p.x>state.w+20)reset(p,true);}}
   };
         const stop=()=>{if(state.stopped)return;state.stopped=true;clearTimeout(state.timer);clearTimeout(state.endTimer);if(sprite){sprite.onload=sprite.onerror=null;sprite.removeAttribute('src');sprite=null;}cancelAnimationFrame(state.raf);state.observer?.disconnect();state.observer=null;state.particles.length=0;canvas.width=canvas.height=1;host.remove();};
         stops.push(stop);
