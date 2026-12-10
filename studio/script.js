@@ -5125,7 +5125,7 @@ async function makeStoreZip(entries,onProgress=null){
 
       for(const item of scene?.mangaImageLayers||[]){const a=item?.mangaImage;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});const se=item?.mangaSE;if(se?.src)callback({kind:'se',sceneIndex,holder:se,key:'src',src:se.src,fileName:se._editorFileName||''});}
       for(const item of scene?.mangaParticles||[]){const a=item?.image;if(a?.src)callback({kind:'sceneImage',sceneIndex,holder:a,key:'src',src:a.src,fileName:a._editorFileName||''});}
-      for(const item of scene?.presentation?.additionalImages||[]){if(item?.src)callback({kind:'sceneImage',sceneIndex,holder:item,key:'src',src:item.src,fileName:item._editorFileName||''});}
+      for(const item of scene?.presentation?.additionalImages||[]){if(item?.src)callback({kind:'sceneImage',sceneIndex,holder:item,key:'src',src:item.src,fileName:item._editorFileName||''});if(item?.se?.src)callback({kind:'se',sceneIndex,holder:item.se,key:'src',src:item.se.src,fileName:item.se._editorFileName||''});}
       const sceneImage=scene?.presentation?.image;
       if(sceneImage?.src)callback({kind:'sceneImage',sceneIndex,holder:sceneImage,key:'src',src:sceneImage.src,fileName:sceneImage._editorFileName||''});
       if(sceneImage?.cover?.src)callback({kind:'sceneImageCover',sceneIndex,holder:sceneImage.cover,key:'src',src:sceneImage.cover.src,fileName:sceneImage.cover._editorFileName||''});
@@ -14943,7 +14943,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     const p=scene.presentation||{},layers=Array.isArray(p.additionalImages)?p.additionalImages:[];
     const selected=layers.find(a=>a.id===additionalImageSelection.get(scene))||layers[0];
     card.open=Boolean(selected);const note=document.createElement('small');note.textContent='読書画面を基準に配置します。本文の折り返しには影響しません。現在のSceneだけ表示します。';card.append(note);
-    const change=fn=>{captureUndo('追加画像の設定を元に戻せます');scene.presentation ||= {};fn(scene.presentation);scheduleDraftSave(40);refreshLivePlayer({preserveSheet:true});rerender();};
+    const change=fn=>{captureUndo('追加画像の設定を元に戻せます');scene.presentation ||= {};fn(scene.presentation);scheduleDraftSave(40);refreshLivePlayer({preserveSheet:true,previewEntrance:false});rerender();};
     const action=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;card.append(b);return b;};
     const list=document.createElement('select');list.setAttribute('aria-label','追加画像レイヤー');for(const [i,a] of layers.entries())list.add(new Option(`${i+1} ${a._editorFileName||'画像'}`,a.id));if(selected)list.value=selected.id;else list.add(new Option('画像なし',''));list.onchange=()=>{additionalImageSelection.set(scene,list.value);rerender();};card.append(list);
     const uid=()=>globalThis.crypto?.randomUUID?.()||'overlay-'+Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -14953,9 +14953,38 @@ function startInlineTextEdit(field='text',targetEl=null){
     const preview=document.createElement('img');preview.src=selected.src;preview.alt='選択画像';Object.assign(preview.style,{maxWidth:'100%',maxHeight:'100px',objectFit:'contain'});card.append(preview);action('画像を変更',()=>pick(selected));
     for(const [key,label,d,min,max,step] of [['x','横位置（%）',50,0,100,.1],['y','縦位置（%）',50,0,100,.1],['width','幅（画面比%）',30,1,200,1],['angle','回転（°）',0,-180,180,1],['scaleX','横伸縮（%）',100,25,250,1],['scaleY','縦伸縮（%）',100,25,250,1],['opacity','不透明度（%）',100,0,100,1]]){const wrap=document.createElement('label');wrap.className='desktop-text-detail-field live-edit-field';wrap.append(label);const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=selected[key]??d;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(()=>selected[key]=Math.max(min,Math.min(max,Number(input.value))));};wrap.append(input);card.append(wrap);}
     for(const [key,label] of [['flipX','左右反転'],['flipY','上下反転']]){const wrap=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=Boolean(selected[key]);input.onchange=()=>change(()=>selected[key]=input.checked);wrap.append(input,label);card.append(wrap);}
+    action('選択画像を直接配置',()=>{
+      if(!player||workingDocument?.scenes?.[player.index]!==scene){appAlert('対象Sceneのプレビューを開いてください。');return;}
+      const begin=()=>{if(!player||workingDocument?.scenes?.[player.index]!==scene)return;
+      refreshLivePlayer({preserveSheet:true,previewEntrance:false});
+      const layer=player._spAdditionalImages,stage=player.els?.stage;
+      const target=[...(layer?.children||[])].find(n=>n.dataset.additionalImageId===String(selected.id));
+      if(!target||!stage)return;
+      const overlay=document.createElement('div');overlay.className='sp-additional-image-placement';Object.assign(overlay.style,{position:'absolute',inset:'0',pointerEvents:'auto',touchAction:'none',cursor:'move',zIndex:'999',border:'2px solid #d1ab48',boxSizing:'border-box'});
+      const done=document.createElement('button');done.type='button';done.textContent='配置終了';Object.assign(done.style,{position:'absolute',top:'8px',right:'8px',zIndex:'1',touchAction:'manipulation'});overlay.append(done);layer.append(overlay);target.style.outline='2px dashed #d1ab48';
+      let drag=null;
+      const stop=e=>{e.stopPropagation();};
+      for(const type of ['click','dblclick','touchstart','touchmove','touchend','mousedown','mouseup'])overlay.addEventListener(type,stop);
+      overlay.addEventListener('pointerdown',e=>{if(e.target===done){e.stopPropagation();return;}e.preventDefault();e.stopPropagation();if(drag)return;const r=layer.getBoundingClientRect();if(!r.width||!r.height)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,ox:selected.x??50,oy:selected.y??50,r};overlay.setPointerCapture(e.pointerId);});
+      overlay.addEventListener('pointermove',e=>{e.stopPropagation();if(!drag||drag.id!==e.pointerId)return;e.preventDefault();const clamp=v=>Math.round(Math.max(0,Math.min(100,v))*10)/10;drag.nx=clamp(drag.ox+(e.clientX-drag.x)/drag.r.width*100);drag.ny=clamp(drag.oy+(e.clientY-drag.y)/drag.r.height*100);target.style.left=drag.nx+'%';target.style.top=drag.ny+'%';});
+      overlay.addEventListener('pointerup',e=>{e.stopPropagation();if(!drag||drag.id!==e.pointerId)return;e.preventDefault();const d=drag;drag=null;if(d.nx!==undefined&&workingDocument?.scenes?.[player.index]===scene&&scene.presentation?.additionalImages?.includes(selected)){captureUndo('追加画像の位置を元に戻せます');selected.x=d.nx;selected.y=d.ny;scheduleDraftSave(40);}});
+      overlay.addEventListener('pointercancel',e=>{e.stopPropagation();drag=null;target.style.left=(selected.x??50)+'%';target.style.top=(selected.y??50)+'%';});
+      done.onclick=e=>{e.stopPropagation();overlay.remove();target.style.outline='';refreshLivePlayer({preserveSheet:true,previewEntrance:false});if(desktopLiveActive())rerender();};
+      };
+      if(!desktopLiveActive()){closeLiveEditSheet();requestAnimationFrame(()=>requestAnimationFrame(begin));}else begin();
+    });
+    const heading=document.createElement('h4');heading.textContent='選択画像の演出・同期SE';card.append(heading);
+    const select=(label,key,opts,def)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';wrap.append(label);const el=document.createElement('select');for(const [v,n] of opts)el.add(new Option(n,v));el.value=selected[key]??def;el.onchange=()=>change(()=>selected[key]=el.value);wrap.append(el);card.append(wrap);};
+    const dirs=[['none','その場'],['top','上'],['bottom','下'],['left','左'],['right','右'],['top-left','左上'],['top-right','右上'],['bottom-left','左下'],['bottom-right','右下']];
+    select('出かた','effect',[['none','なし'],['fade','フェード'],['pop','ポップ'],['blur','ぼやける'],['shake','揺れ'],['impact','衝撃'],['slam','叩きつけ'],['flash','閃光'],['rush','突進'],['burst','弾ける'],['whisper','ささやき']],'none');select('出現方向','direction',dirs,'none');select('消失方向','exitDirection',dirs,'none');
+    for(const [key,label,d,min,max,step] of [['delay','開始遅延（秒）',0,0,30,.1],['duration','演出時間（秒）',.8,.08,6,.05],['disappearAfter','消えるまで（秒・0でなし）',0,0,120,.1],['disappearFade','消失時間（秒）',.7,.1,4,.05]]){const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';wrap.append(label);const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=selected[key]??d;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(()=>selected[key]=Math.max(min,Math.min(max,Number(input.value))));};wrap.append(input);card.append(wrap);}
+    const seNote=document.createElement('small');seNote.textContent=selected.se?._editorFileName||'同期SEなし';card.append(seNote);
+    action('同期SEを選択・変更',()=>{const doc=workingDocument,input=document.createElement('input');input.type='file';input.accept='audio/*,.mp3,.wav,.m4a,.ogg,.aac';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;try{if(file.size>10*1024*1024||(!/^audio\//i.test(file.type)&&!/\.(mp3|wav|m4a|ogg|aac|opus|flac)$/i.test(file.name)))throw Error('10MB以下の音声を選択してください。');const snap=await snapshotPickedFile(file);if(doc!==workingDocument||doc.scenes[selectedSceneIndex]!==scene||!scene.presentation?.additionalImages?.includes(selected))return;const src=URL.createObjectURL(snap.blob);registerAsset(src,snap.blob,snap.name);change(()=>selected.se={src,_editorFileName:snap.name,volume:selected.se?.volume??1});}catch(e){appAlert(String(e?.message||e));}};input.click();});
+    if(selected.se?.src){const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';wrap.append('同期SE音量（%）');const input=document.createElement('input');input.type='number';input.min=0;input.max=100;input.value=Math.round((selected.se.volume??1)*100);input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(()=>selected.se={...selected.se,volume:Math.max(0,Math.min(100,Number(input.value)))/100});};wrap.append(input);card.append(wrap);action('同期SEを外す',()=>change(()=>delete selected.se));}
+    action('演出を再生',()=>refreshLivePlayer({preserveSheet:true,previewEntrance:true}));action('演出停止・全表示',()=>refreshLivePlayer({preserveSheet:true,previewEntrance:false}));
     const move=d=>change(()=>{const i=layers.indexOf(selected),j=i+d;if(j>=0&&j<layers.length)[layers[i],layers[j]]=[layers[j],layers[i]];});
     action('背面へ（追加画像内）',()=>move(-1)).disabled=layers[0]===selected;action('前面へ（追加画像内）',()=>move(1)).disabled=layers.at(-1)===selected;
-    action('複製',()=>change(q=>{const a={...selected,id:uid(),x:Math.min(100,(selected.x??50)+4)};q.additionalImages=[...layers,a];additionalImageSelection.set(scene,a.id);})).disabled=layers.length>=30;
+    action('複製',()=>change(q=>{const a={...clone(selected),id:uid(),x:Math.min(100,(selected.x??50)+4)};q.additionalImages=[...layers,a];additionalImageSelection.set(scene,a.id);})).disabled=layers.length>=30;
     action('削除',()=>change(q=>{q.additionalImages=layers.filter(a=>a!==selected);if(!q.additionalImages.length)delete q.additionalImages;additionalImageSelection.delete(scene);}));return card;
   }
   function desktopCard(title,cls=''){
@@ -20910,7 +20939,7 @@ function openDesktopTextDetail(){
   function studioTapCanAdvance(event){
     if(!liveEditEnabled||mangaActive()||!player||player.ended||player.historyOpen||playerHost.classList.contains('sp-cover-open')||playerHost.classList.contains('sp-direct-layout-editing')||player._isSpatialBackground?.())return false;
     if(!player.els?.stage?.contains(event.target))return false;
-    if(event.target.closest?.('button,a,input,textarea,select,[contenteditable=true],.sp-rich-link-card,.sp-rich-table-card,.sp-scene-image,.sp-credits,.sp-web-comment-text,.sp-web-review-text,.sp-web-qa-answer-text,.sp-web-qa-question-body,.sp-web-sns-text,.sp-web-mail-text,.sp-web-notification-text,.live-empty-authoring-overlay,.live-disappear-edit-target'))return false;
+    if(event.target.closest?.('button,a,input,textarea,select,[contenteditable=true],.sp-rich-link-card,.sp-rich-table-card,.sp-scene-image,.sp-credits,.sp-web-comment-text,.sp-web-review-text,.sp-web-qa-answer-text,.sp-web-qa-question-body,.sp-web-sns-text,.sp-web-mail-text,.sp-web-notification-text,.live-empty-authoring-overlay,.live-disappear-edit-target,.sp-additional-image-placement'))return false;
     return !studioTapHitsText(event);
   }
   let studioTapGesture=null;

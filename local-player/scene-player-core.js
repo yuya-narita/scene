@@ -775,7 +775,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           if (action === 'play' || action === 'start') out.add(String(c.src));
         });
       };
-      (this.document?.scenes || []).forEach((scene) => push(scene?.audio));
+      (this.document?.scenes || []).forEach((scene) => {push(scene?.audio);for(const a of scene?.presentation?.additionalImages||[])if(a?.se?.src)out.add(String(a.se.src));});
       push(this.document?.ending?.audio);
       return Array.from(out);
     }
@@ -828,7 +828,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           add(command.channel, command.src);
         });
       };
-      (this.document.scenes || []).forEach((scene) => scan(scene?.audio));
+      (this.document.scenes || []).forEach((scene) => {scan(scene?.audio);for(const a of scene?.presentation?.additionalImages||[])if(a?.se?.src)add('oneshot',a.se.src);});
       // V2.18: Ending SE must use the SAME source-stable iOS one-shot bank as
       // Scene SE. Scene one-shots are now proven audible on iPhone, while the
       // old dedicated ending element could remain authorized yet still produce
@@ -1833,7 +1833,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const seen = new Set();
       const scenes = Array.isArray(this.document.scenes) ? this.document.scenes : [];
       for (let i = Math.max(0, this.index); i < scenes.length; i += 1) {
-        const commands = Array.isArray(scenes[i]?.audio) ? scenes[i].audio : [];
+        const commands = [...(Array.isArray(scenes[i]?.audio) ? scenes[i].audio : []),...(scenes[i]?.presentation?.additionalImages||[]).filter(a=>a?.se?.src).map(a=>({channel:"oneshot",action:"play",src:a.se.src}))];
         for (const command of commands) {
           if (!command?.src) continue;
           const action = command.action || 'play';
@@ -2396,7 +2396,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _resetPresentationRuntime() {
-      this._spAdditionalImages?.remove();this._spAdditionalImages=null;
+      if(this._spAdditionalImages){for(const timer of this._spAdditionalImages._effectTimers||[])clearTimeout(timer);this._spAdditionalImages.remove();this._spAdditionalImages=null;}
       this._clearPresentationTimers();
       this._stopTyping(false);
     }
@@ -4098,18 +4098,33 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
 
-    _renderAdditionalImages(scene) {
+    _renderAdditionalImages(scene, animate=true, sound=true) {
       const items=scene?.presentation?.additionalImages;
       if(!Array.isArray(items)||!items.length||!this.els?.stage)return;
       const layer=document.createElement('div');layer.className='sp-additional-images';
       layer.setAttribute('aria-hidden','true');
+      const timers=layer._effectTimers=new Set();const later=(fn,ms)=>{const timer=setTimeout(()=>{timers.delete(timer);fn();},ms);timers.add(timer);};
       Object.assign(layer.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none',zIndex:'80'});
       const num=(v,d,min,max)=>typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):d;
+      const names={fade:'spOriginalFade',pop:'spOriginalPop',blur:'spOriginalBlur',shake:'spOriginalShake',impact:'spFxImpactAhako',slam:'spFxSlamV2',flash:'spFxFlashAhako',rush:'spFxRushV2',burst:'spFxBurstV2',whisper:'spOriginalWhisperEnter'};
+      const vector={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0],'top-left':[-1,-1],'top-right':[1,-1],'bottom-left':[-1,1],'bottom-right':[1,1]};
       for(const item of items.slice(0,30)){
         if(typeof item?.src!=='string'||!item.src)continue;
-        const img=document.createElement('img');img.alt='';img.draggable=false;img.decoding='async';
-        Object.assign(img.style,{position:'absolute',left:num(item.x,50,0,100)+'%',top:num(item.y,50,0,100)+'%',width:num(item.width,30,1,200)+'%',height:'auto',maxWidth:'none',maxHeight:'none',opacity:String(num(item.opacity,100,0,100)/100),transform:`translate(-50%,-50%) rotate(${num(item.angle,0,-180,180)}deg) scale(${num(item.scaleX,100,25,250)/100*(item.flipX?-1:1)},${num(item.scaleY,100,25,250)/100*(item.flipY?-1:1)})`,pointerEvents:'none'});
-        img.onerror=()=>{img.hidden=true;};img.src=item.src;layer.append(img);
+        const anchor=document.createElement('div'),shell=document.createElement('div'),img=document.createElement('img');anchor.dataset.additionalImageId=String(item.id||'');img.alt='';img.draggable=false;img.decoding='async';
+        Object.assign(anchor.style,{position:'absolute',left:num(item.x,50,0,100)+'%',top:num(item.y,50,0,100)+'%',width:num(item.width,30,1,200)+'%',opacity:String(num(item.opacity,100,0,100)/100),transform:`translate(-50%,-50%) rotate(${num(item.angle,0,-180,180)}deg) scale(${num(item.scaleX,100,25,250)/100*(item.flipX?-1:1)},${num(item.scaleY,100,25,250)/100*(item.flipY?-1:1)})`,pointerEvents:'none'});
+        Object.assign(img.style,{display:'block',width:'100%',height:'auto',maxWidth:'none',maxHeight:'none'});
+        img.onerror=()=>{img.hidden=true;};img.src=item.src;shell.append(img);anchor.append(shell);layer.append(anchor);
+        if(!animate||(!item.effect&&!item.direction&&!item.delay&&!item.disappearAfter&&!item.se?.src))continue;
+        const delay=num(item.delay,0,0,30)*1000,duration=num(item.duration,.8,.08,6)*1000,after=num(item.disappearAfter,0,0,120)*1000,fade=num(item.disappearFade,.7,.1,4)*1000;
+        if(delay>0||Object.hasOwn(names,item.effect)||Object.hasOwn(vector,item.direction)||after&&after<=delay)shell.style.visibility='hidden';
+        const launch=()=>{if(!layer.isConnected)return;shell.style.visibility='visible';
+          const name=Object.hasOwn(names,item.effect)?names[item.effect]:null;
+          if(name)img.style.animation=`${name} ${duration}ms ease-out both`;
+          const v=Object.hasOwn(vector,item.direction)?vector[item.direction]:null;if(v&&shell.animate)shell.animate([{translate:`${v[0]*layer.clientWidth*.28}px ${v[1]*layer.clientHeight*.18}px`},{translate:'0px 0px'}],{duration,easing:'ease-out'});
+          if(sound&&item.se?.src)this._playOneShot({channel:'oneshot',action:'play',src:item.se.src,volume:num(item.se.volume,1,0,1)});
+        };
+        if(!after||after>delay)later(launch,delay);
+        if(after>0)later(()=>{if(!layer.isConnected)return;const v=Object.hasOwn(vector,item.exitDirection)?vector[item.exitDirection]:[0,0];if(shell.animate){const a=shell.animate([{opacity:1},{opacity:0,translate:`${v[0]*layer.clientWidth*.28}px ${v[1]*layer.clientHeight*.18}px`}],{duration:fade,fill:'forwards'});a.onfinish=()=>{shell.style.visibility='hidden';};}else shell.style.visibility='hidden';},after);
       }
       if(layer.childElementCount){this.els.stage.append(layer);this._spAdditionalImages=layer;}
     }
@@ -4122,7 +4137,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
       const scenes = this.document.scenes;
       const active = scenes[this._simultaneousBounds(this.index).start];
-      this._renderAdditionalImages(scenes[this.index]);
+      this._renderAdditionalImages(scenes[this.index], true && this._audioRenderMode!=='cover', (this._audioRenderMode==='advance'||this._audioRenderMode==='load'));
 
       // Spatial/audio Scene boundary guard.
       // Commit this synchronously on arrival so a rapid second tap cannot pass
