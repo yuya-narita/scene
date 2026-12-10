@@ -74,6 +74,10 @@
       .desktop-live-position-field>span{font-size:10px;font-weight:700;color:var(--muted,#666)}
       .desktop-live-position-control{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
       .desktop-live-position-control>select{width:100%;min-width:0}
+      /* Particle-only nested disclosure layout (8-C-4F). */
+      .particle-setting-section{min-width:0;padding:8px!important;gap:7px!important;box-shadow:none!important}
+      .particle-setting-section>summary{cursor:pointer;font-weight:600;line-height:1.45;padding:4px 0;overflow-wrap:anywhere}
+      .particle-setting-section:not([open])> :not(summary){display:none!important}
       body.desktop-live-edit .desktop-live-card select{height:34px!important;min-height:34px!important;padding-top:0!important;padding-bottom:0!important;font-family:system-ui,-apple-system,"Segoe UI",sans-serif!important;font-size:12px!important;font-weight:600!important;line-height:1.2!important}
       .desktop-live-position-adjust{height:34px;padding:0 10px;border:1px solid #d7d9de;border-radius:9px;background:#fff;color:#17181b;font:700 11px/1 system-ui;white-space:nowrap;cursor:pointer}
       .desktop-live-position-adjust:disabled{opacity:.38;cursor:default}
@@ -1477,7 +1481,7 @@
   <form method="dialog" style="height:40px;display:flex;justify-content:flex-end"><button type="button" data-manga-settings>作品情報・出版設定</button><button>Studioに戻る</button></form>
 </dialog>
 <style>#mangaPreviewDialog iframe{display:block;width:100%;height:calc(100% - 40px);border:0}</style>
-<script src="./script.js?manga-preview=32-phase8c4e-lightning1&amp;v=20261128-pv-long-v2-published-master-actions-v1-delay30-v1-firstread2-past-bgm1"></script>
+<script src="./script.js?manga-preview=33-phase8c4f-particle-ui1&amp;v=20261128-pv-long-v2-published-master-actions-v1-delay30-v1-firstread2-past-bgm1"></script>
 <script src="./cage.js?v=25"></script>
 <script src="./easy-illustration.js?v=1.43"></script>
 
