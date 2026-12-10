@@ -606,6 +606,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       // Desktop/trackpad: scrolling upward opens History. Downward scrolling keeps
       // the future discrete, so it never reveals an unread Scene.
       this._on(this.els.stage, 'wheel', (e) => {
+        if(this._spAdditionalImages?._placementOverlay?.isConnected)return;
         if (!this.options.allowPrevious || this.historyOpen) return;
         const vertical = this.currentScene?.presentation?.text?.writingMode === 'vertical-rl'
           && !this._hasCredits(this.currentScene?.presentation);
@@ -4093,7 +4094,20 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           if(sound&&item.se?.src)this._playOneShot({channel:'oneshot',action:'play',src:item.se.src,volume:num(item.se.volume,1,0,1)});
         };
         if(!after||after>delay)later(launch,delay);
-        if(after>0)later(()=>{if(!layer.isConnected)return;const v=Object.hasOwn(vector,item.exitDirection)?vector[item.exitDirection]:[0,0];if(shell.animate){const a=shell.animate([{opacity:1},{opacity:0,translate:`${v[0]*layer.clientWidth*.28}px ${v[1]*layer.clientHeight*.18}px`}],{duration:fade,fill:'forwards'});a.onfinish=()=>{shell.style.visibility='hidden';};}else shell.style.visibility='hidden';},after);
+        if(after>0)later(()=>{
+          if(!layer.isConnected||shell.style.visibility==='hidden')return;
+          const motion=item.exitDirection;
+          if(motion==='shatter'||motion==='explode'){
+            // Use the same exit keyframes as the manga and text Player. The
+            // anchor retains authored rotation, flip, scale and position.
+            const name=motion==='shatter'?'spDisappearShatter':'spDisappearExplode';
+            shell.style.animation=`${name} ${fade}ms ${motion==='shatter'?'cubic-bezier(.18,.7,.2,1)':'cubic-bezier(.12,.76,.14,1)'} both`;
+            later(()=>{shell.style.visibility='hidden';shell.style.animation='';},fade);
+          }else{
+            const v=Object.hasOwn(vector,motion)?vector[motion]:[0,0];
+            if(shell.animate){const a=shell.animate([{opacity:1},{opacity:0,translate:`${v[0]*layer.clientWidth*.28}px ${v[1]*layer.clientHeight*.18}px`}],{duration:fade,fill:'forwards'});a.onfinish=()=>{shell.style.visibility='hidden';};}else shell.style.visibility='hidden';
+          }
+        },after);
       }
       if(layer.childElementCount){this.els.stage.append(layer);this._spAdditionalImages=layer;}
     }
@@ -4380,7 +4394,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if(this._motionBound)return; this._motionBound=true;
       this._on(global,'deviceorientation',(e)=>{
         this._loadDiagCount('motionEvents');
-        if(!this._isSpatialBackground() || !this._motionAllowed || this.backgroundState?.motionSensor===false || this._panoViewLocked)return;
+        if(this._spAdditionalImages?._placementOverlay?.isConnected || !this._isSpatialBackground() || !this._motionAllowed || this.backgroundState?.motionSensor===false || this._panoViewLocked)return;
         const {alpha,beta,gamma}=e;
         if(!Number.isFinite(beta))return;
         const previousHeading=this._motionLastHeading;
@@ -4605,6 +4619,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const isHorizontalPast=()=>this.currentScene?.presentation?.text?.writingMode==='vertical-rl'
         && !this._hasCredits(this.currentScene?.presentation);
       this._on(this.els.stage,'pointerdown',(e)=>{
+        if(this._spAdditionalImages?._placementOverlay?.isConnected)return;
         if(!this._isSpatialBackground()||e.target.closest('button,a,input,select,textarea,[contenteditable],.sp-page-ring'))return;
         drag={
           x:e.clientX,y:e.clientY,
@@ -4616,7 +4631,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         try{this.els.stage.setPointerCapture?.(e.pointerId);}catch(_){}
       },true);
       this._on(this.els.stage,'pointermove',(e)=>{
-        if(!drag||!this._isSpatialBackground())return;
+        if(!drag||!this._isSpatialBackground()||this._spAdditionalImages?._placementOverlay?.isConnected)return;
         this._loadDiagCount('pointerMoves');
         const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
         const distance=Math.hypot(dx,dy);

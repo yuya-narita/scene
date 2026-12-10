@@ -4194,7 +4194,20 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           if(sound&&item.se?.src)this._playOneShot({channel:'oneshot',action:'play',src:item.se.src,volume:num(item.se.volume,1,0,1)});
         };
         if(!after||after>delay)later(launch,delay);
-        if(after>0)later(()=>{if(!layer.isConnected)return;const v=Object.hasOwn(vector,item.exitDirection)?vector[item.exitDirection]:[0,0];if(shell.animate){const a=shell.animate([{opacity:1},{opacity:0,translate:`${v[0]*layer.clientWidth*.28}px ${v[1]*layer.clientHeight*.18}px`}],{duration:fade,fill:'forwards'});a.onfinish=()=>{shell.style.visibility='hidden';};}else shell.style.visibility='hidden';},after);
+        if(after>0)later(()=>{
+          if(!layer.isConnected||shell.style.visibility==='hidden')return;
+          const motion=item.exitDirection;
+          if(motion==='shatter'||motion==='explode'){
+            // Use the same exit keyframes as the manga and text Player. The
+            // anchor retains authored rotation, flip, scale and position.
+            const name=motion==='shatter'?'spDisappearShatter':'spDisappearExplode';
+            shell.style.animation=`${name} ${fade}ms ${motion==='shatter'?'cubic-bezier(.18,.7,.2,1)':'cubic-bezier(.12,.76,.14,1)'} both`;
+            later(()=>{shell.style.visibility='hidden';shell.style.animation='';},fade);
+          }else{
+            const v=Object.hasOwn(vector,motion)?vector[motion]:[0,0];
+            if(shell.animate){const a=shell.animate([{opacity:1},{opacity:0,translate:`${v[0]*layer.clientWidth*.28}px ${v[1]*layer.clientHeight*.18}px`}],{duration:fade,fill:'forwards'});a.onfinish=()=>{shell.style.visibility='hidden';};}else shell.style.visibility='hidden';
+          }
+        },after);
       }
       if(layer.childElementCount){this.els.stage.append(layer);this._spAdditionalImages=layer;}
     }
