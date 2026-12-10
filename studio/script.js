@@ -14941,13 +14941,19 @@ function startInlineTextEdit(field='text',targetEl=null){
   function sceneParticlesCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';const summary=document.createElement('summary');summary.textContent='パーティクル（任意）';card.append(summary);
     const layers=Array.isArray(scene.presentation?.particles)?scene.presentation?.particles:[];
-    card.open=layers.length>0;
+    card.open=layers.length>0||scene.presentation?.particleFlow==='stop';
     const selected=layers.find(x=>x.id===sceneParticleSelection.get(scene))||layers[0];
     
     const save=()=>{scheduleDraftSave(60);refreshLivePlayer({preserveSheet:true,previewEntrance:false});rerender();};
     const change=fn=>{captureUndo('パーティクル設定を元に戻せます');scene.presentation ||= {};fn();save();};
     const uid=()=>globalThis.crypto?.randomUUID?.()||'particle-'+Date.now()+'-'+Math.random().toString(36).slice(2);
-    const note=document.createElement('p');note.className='manga-live-note';note.textContent='雪・桜・雨・きらめき・独自画像を読書画面に重ねます。次のSceneで停止します。';card.append(note);
+    const note=document.createElement('p');note.className='manga-live-note';note.textContent='雪・桜・雨・きらめき・独自画像を読書画面に重ねます。次のSceneへの継続・停止を設定できます。';card.append(note);
+    const flow=scene.presentation?.particleFlow||'auto';
+    card.append(desktopDetailSelect('Scene間の継続',[['auto','通常（未設定なら前から継続）'],['carry','このSceneの粒子を継続'],['stop','このSceneで粒子を停止']],flow,v=>change(()=>{if(v==='auto')delete scene.presentation.particleFlow;else scene.presentation.particleFlow=v;})));
+    const flowNote=document.createElement('p');flowNote.className='manga-live-note';
+    const index=workingDocument?.scenes?.indexOf(scene)??-1;let inherited=-1;
+    for(let i=index-1;i>=0;i--){const p=workingDocument.scenes[i]?.presentation;if(p?.particleFlow==='stop')break;if(p?.particles?.length){if(p.particleFlow==='carry')inherited=i;break;}}
+    flowNote.textContent=flow==='stop'?'このSceneでは粒子を表示せず、以降への継続も終了します。':layers.length?(flow==='carry'?'次の未設定Sceneにも継続します。再生時間・開始遅延はリセットしません。':'このSceneだけ再生し、以前の継続を終了します。'):inherited>=0?`Scene ${inherited+1} から継続（再生時間内）。`:'継続中の粒子はありません。';card.append(flowNote);
     const list=document.createElement('select');list.setAttribute('aria-label','パーティクルレイヤー');
     for(const [i,item] of layers.entries()){const names={snow:'雪',sakura:'桜',rain:'雨',sparkle:'きらめき',custom:'独自画像'};list.add(new Option(`${i+1}　${names[item.kind]||'パーティクル'}`,item.id));}
     if(!layers.length)list.add(new Option('パーティクルなし',''));

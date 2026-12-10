@@ -2484,8 +2484,8 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       return true;
     }
 
-    _resetPresentationRuntime() {
-      this._stopSceneParticles();
+    _resetPresentationRuntime(keepParticles=false) {
+      if(!keepParticles)this._stopSceneParticles();
       if(this._spAdditionalImages){for(const timer of this._spAdditionalImages._effectTimers||[])clearTimeout(timer);this._spAdditionalImages.remove();this._spAdditionalImages=null;}
       this._clearPresentationTimers();
       this._stopTyping(false);
@@ -3495,6 +3495,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if(this.els.coverTitle){const title=coverValue('title',this.document.title||'');this.els.coverTitle.textContent=title;this.els.coverTitle.hidden=Boolean(logoSrc)||!coverVisible('title',title);}
       if(this.els.coverSubtitle){const sub=coverValue('subtitle',this.document.metadata?.subtitle||this.document.subtitle||'');this.els.coverSubtitle.textContent=sub;this.els.coverSubtitle.hidden=!coverVisible('subtitle',sub);}
       this.els.cover.dataset.startTrigger=['center','bottom','tap'].includes(this.document.cover?.startTrigger)?this.document.cover.startTrigger:'bottom';
+      this._stopSceneParticles();
       this.els.cover.hidden=false;
       this.host.classList.add('sp-cover-open');
       return true;
@@ -4170,8 +4171,32 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
 
     _stopSceneParticles() {
-      const layers=this._spParticleLayers||[];this._spParticleLayers=[];
+      const layers=this._spParticleLayers||[];this._spParticleLayers=[];this._spParticleRun=null;
       for(const stop of layers)stop();
+    }
+    // A local particle set replaces the previous set. Only an explicit carry
+    // source is inherited by subsequent empty Scenes; stop is a hard boundary.
+    _resolveSceneParticleSource(index=this.index) {
+      const scenes=this.document?.scenes||[];
+      for(let i=index;i>=0;i--){
+        const scene=scenes[i],p=scene?.presentation;
+        if(p?.particleFlow==='stop')return null;
+        if(Array.isArray(p?.particles)&&p.particles.length){
+          return (i===index||p.particleFlow==='carry')?{index:i,scene,carry:p.particleFlow==='carry'}:null;
+        }
+      }
+      return null;
+    }
+    _syncSceneParticles(animate=true) {
+      const source=this._resolveSceneParticleSource();
+      const run=this._spParticleRun;
+      // Keep even an expired run as a marker: advancing must not restart a
+      // duration-limited effect or its pending image load/start delay.
+      if(source?.carry&&run?.carry&&run.document===this.document&&run.index===source.index&&run.animate===animate&&this._audioRenderMode==='advance')return;
+      this._stopSceneParticles();
+      if(!source)return;
+      this._spParticleRun={document:this.document,index:source.index,carry:source.carry,animate};
+      this._renderSceneParticles(source.scene,animate);
     }
     _renderSceneParticles(scene, animate=true) {
       const stage=this.els?.stage, items=scene?.presentation?.particles;
@@ -4261,13 +4286,13 @@ function makeParticle(spec,w,h){
     _render() {
       if (!this.document) return;
       this._simultaneousLayoutPending=false;this._simultaneousEpoch=(this._simultaneousEpoch||0)+1;
-      this._resetPresentationRuntime();
+      this._resetPresentationRuntime(true);
       this._clearLayoutTimers();
 
       const scenes = this.document.scenes;
       const active = scenes[this._simultaneousBounds(this.index).start];
       this._renderAdditionalImages(scenes[this.index], true && this._audioRenderMode!=='cover', (this._audioRenderMode==='advance'||this._audioRenderMode==='load'));
-      this._renderSceneParticles(scenes[this.index], this._audioRenderMode!=='cover');
+      this._syncSceneParticles(this._audioRenderMode!=='cover');
       const display = this._hasCredits(active?.presentation) ? 'solo' : active?.presentation?.display || 'stack';
       const visible = this._visibleScenes(display);
       const isForwardStack = this._audioRenderMode === 'advance' && (display === 'stack' || display === 'overlay');
