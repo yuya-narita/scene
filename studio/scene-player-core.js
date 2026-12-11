@@ -8872,8 +8872,8 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  let serial=0;
  function clearHighlights(s){for(const name of s.names)global.CSS?.highlights?.delete(name);s.names.clear();s.style.textContent='';}
  function stop(p){const s=p._ahTextAura;if(!s)return;cancelAnimationFrame(s.raf);clearHighlights(s);s.canvas.remove();s.style.remove();p._ahTextAura=null;}
- function start(p){stop(p);const stage=p.els?.stage,scene=p.document?.scenes?.[p.index];if(!stage||!scene||p._audioRenderMode==='cover')return;
- const entries=(Array.isArray(scene.presentation?.textEffectTargets)?scene.presentation.textEffectTargets:[]).slice(0,8).map(t=>({target:t,a:normalize(t.aura)})).filter(t=>t.a&&t.a.strength>0);if(!entries.length)return;
+ function start(p,preview=false){stop(p);const stage=p.els?.stage,scene=p.document?.scenes?.[p.index];if(!stage||!scene||p._audioRenderMode==='cover')return;
+ const entries=(Array.isArray(scene.presentation?.textEffectTargets)?scene.presentation.textEffectTargets:[]).slice(0,8).map(t=>({target:t,a:normalize(t.aura)})).filter(t=>t.a&&t.a.strength>0);if(preview)for(const e of entries){e.a.delay=0;e.a.duration=0;}if(!entries.length)return;
  const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');canvas.className='sp-text-aura-layer';canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;';stage.append(canvas);
  const ctx=canvas.getContext('2d');if(!ctx){canvas.remove();return;}const style=document.createElement('style');document.head.append(style);
  const s={canvas,style,names:new Set(),raf:0,id:++serial,scene,start:performance.now(),last:-Infinity,geometry:[],geometryAt:-Infinity};p._ahTextAura=s;
@@ -8893,7 +8893,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  }
  return {e,f,glyph};}).filter(Boolean);}
  const sx=w/stageRect.width,sy=h/stageRect.height;
- for(const {e,f,glyph} of s.geometry){const a=e.a;if(!shown.includes(e))continue;const t=reduced?0:(elapsed-a.delay)*a.speed/100;const pulse=a.mode==='pulse'?(.65+.35*Math.sin(t*3.2)):(.88+.12*Math.sin(t*2));const fade=Math.min(1,Math.max(0,(elapsed-a.delay)/.18));const strength=a.strength/100*pulse*fade;
+ for(const {e,f,glyph} of s.geometry){const a=e.a;if(!shown.includes(e))continue;const t=reduced?0:(elapsed-a.delay)*a.speed/100;const pulse=a.mode==='pulse'?(.65+.35*Math.sin(t*3.2)):(.88+.12*Math.sin(t*2));const fade=preview?1:Math.min(1,Math.max(0,(elapsed-a.delay)/.18));const strength=a.strength/100*pulse*fade;
  const rs=f.rects.slice(0,64);for(let j=0;j<rs.length;j++){const r=rs[j],x=(r.x-stageRect.left)*sx,y=(r.y-stageRect.top)*sy,rw=r.width*sx,rh=r.height*sy;if(rw<=0||rh<=0)continue;
  const spread=a.spread;const perimeter=2*(rw+rh),count=Math.min(28,Math.max(4,Math.ceil(perimeter/Math.max(12,spread*1.5))));
  // Soft, sparse contour light rather than a solid rectangle behind the words.
@@ -8910,6 +8910,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  }ctx.globalAlpha=1;s.raf=requestAnimationFrame(tick);
  }s.raf=requestAnimationFrame(tick);
  }
+ P.refreshTextAuraPreview=function(preview=false){start(this,preview);};
  const render=P._render;P._render=function(){stop(this);const result=render.apply(this,arguments);start(this);return result;};
  for(const key of ['destroy','finish','showCover']){const old=P[key];if(typeof old==='function')P[key]=function(){stop(this);const r=old.apply(this,arguments);stop(this);return r;};}
 })(typeof window!=='undefined'?window:globalThis);
