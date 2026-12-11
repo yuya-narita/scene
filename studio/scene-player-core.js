@@ -8796,3 +8796,66 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  for(const key of ['load','refreshDocumentChrome','showCover','finish']){const old=P[key];if(!old)continue;P[key]=function(){const result=old.apply(this,arguments);if(!this._pageVideoObserver&&this.els?.cover&&this.els?.ending){this._pageVideoObserver=new MutationObserver(()=>this._syncPageVideos());for(const page of ['cover','ending'])this._pageVideoObserver.observe(this.els[page],{attributes:true,attributeFilter:['hidden']});}this._syncPageVideos();return result;};}
  const destroy=P.destroy;P.destroy=function(){this._pageVideoObserver?.disconnect();this._pageVideoObserver=null;for(const page of ['cover','ending']){const root=this.els?.[page];const layer=root?.querySelector('.sp-page-video-layer');if(layer){const v=layer.querySelector('video');v.pause();v.removeAttribute('src');v.load();layer.remove();}}return destroy.apply(this,arguments);};
 })(typeof window!=='undefined'?window:globalThis);
+
+/* AHAKO 8-C-6A: non-destructive text effect target geometry. */
+;(function(global){
+  'use strict';
+  const P=global.ScenePlayerCore?.prototype;if(!P)return;
+  const modes=new Set(['text','subtext','word','character','bubbleText','bubbleFrame','bubbleAll']);
+  function normalize(raw){
+    if(!raw||!modes.has(raw.kind))return null;
+    const query=typeof raw.query==='string'?raw.query.slice(0,200):'';
+    if((raw.kind==='word'||raw.kind==='character')&&!query)return null;
+    if(raw.kind==='character'){
+      const count=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(query)].length:Array.from(query).length;
+      if(count!==1)return null;
+    }
+    return {kind:raw.kind,query,occurrence:Math.max(1,Math.min(999,Math.floor(Number(raw.occurrence)||1)))};
+  }
+  function visible(el){if(!el||!el.isConnected)return false;for(let n=el;n&&n.nodeType===1;n=n.parentElement){if(n.hidden)return false;const s=getComputedStyle(n);if(s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse'||Number(s.opacity)===0)return false;}return true;}
+  function rect(r){return {x:r.left,y:r.top,width:r.width,height:r.height};}
+  function bounds(rs){if(!rs.length)return null;const x=Math.min(...rs.map(r=>r.x)),y=Math.min(...rs.map(r=>r.y));return {x,y,width:Math.max(...rs.map(r=>r.x+r.width))-x,height:Math.max(...rs.map(r=>r.y+r.height))-y};}
+  function pieces(root){
+    const walker=root.ownerDocument.createTreeWalker(root,NodeFilter.SHOW_TEXT);const list=[];let n,offset=0;
+    while((n=walker.nextNode())){
+      if(!n.data||n.parentElement?.closest('rt,rp,.sp-typing-cursor,table,.sp-link-card,[aria-hidden="true"]'))continue;
+      // Keep hidden typewriter characters in offsets, but never return their geometry until revealed.
+      list.push({node:n,start:offset,end:offset+n.length});offset+=n.length;
+    }
+    return list;
+  }
+  function locate(article,raw){
+    const spec=normalize(raw);if(!spec)return {status:'invalid',rects:[],bounds:null};
+    const fail=status=>({status,rects:[],bounds:null,spec});
+    if(!article||!article.isConnected)return fail('not-mounted');
+    const main=article.querySelector(':scope > .sp-text, :scope > .sp-handdrawn-frame > .sp-text, .sp-chat-bubble > .sp-text, .sp-web-board-text');
+    const bubble=main?.closest('.sp-handdrawn-frame,.sp-chat-bubble');
+    const target=spec.kind==='subtext'?article.querySelector(':scope > .sp-subtext'):spec.kind==='bubbleFrame'||spec.kind==='bubbleAll'?bubble:main;
+    if(!target||(spec.kind==='bubbleText'&&!bubble))return fail('not-found');
+    if(!visible(target))return fail('not-visible');
+    let rs=[],ranges=[];
+    if(spec.kind==='bubbleAll'||spec.kind==='bubbleFrame'){
+      const el=spec.kind==='bubbleFrame'?(target.querySelector(':scope > .sp-handdrawn-frame-svg')||target):target;
+      rs=[rect(el.getBoundingClientRect())];
+    }else{
+      const ps=pieces(target),str=ps.map(p=>p.node.data).join('');let from=0,to=str.length;
+      if(spec.kind==='word'||spec.kind==='character'){
+        let pos=-1;for(let i=0;i<spec.occurrence;i++){pos=str.indexOf(spec.query,pos<0?0:pos+spec.query.length);if(pos<0)return fail('not-found');}from=pos;to=pos+spec.query.length;
+      }
+      for(const p of ps){if(p.end<=from||p.start>=to||!visible(p.node.parentElement))continue;
+        const r=target.ownerDocument.createRange();r.setStart(p.node,Math.max(0,from-p.start));r.setEnd(p.node,Math.min(p.node.length,to-p.start));ranges.push(r);for(const q of r.getClientRects()){if(q.width>0&&q.height>0)rs.push(rect(q));if(rs.length>=256)break;}if(rs.length>=256)break;
+      }
+    }
+    rs=rs.filter(r=>r.width>0&&r.height>0);if(!rs.length)return fail('not-visible');
+    return {status:'ok',spec,element:target,article,ranges,rects:rs,bounds:bounds(rs)};
+  }
+  P.resolveTextEffectTarget=function(spec,sceneId){
+    const root=this.els?.scenes;if(!root)return {status:'not-mounted',rects:[],bounds:null};
+    const id=sceneId??this.document?.scenes?.[this.index]?.id;
+    const articles=[...root.querySelectorAll('.sp-scene[data-scene-id]')];
+    const article=id==null?articles.find(a=>a.classList.contains('is-active')):articles.find(a=>a.dataset.sceneId===String(id)&&a.classList.contains('is-active'))||articles.find(a=>a.dataset.sceneId===String(id));
+    return locate(article,spec);
+  };
+  P.resolveTextEffectTargets=function(sceneId){const scene=this.document?.scenes?.find(s=>s.id===(sceneId??this.document?.scenes?.[this.index]?.id));return (Array.isArray(scene?.presentation?.textEffectTargets)?scene.presentation.textEffectTargets:[]).slice(0,8).map(s=>this.resolveTextEffectTarget(s,scene?.id));};
+  global.AhakoTextEffectCore=Object.freeze({version:1,normalize,locate});
+})(typeof window!=='undefined'?window:globalThis);

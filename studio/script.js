@@ -15088,6 +15088,45 @@ function startInlineTextEdit(field='text',targetEl=null){
     const help=document.createElement('p');help.className='manga-live-note';help.textContent='マイプリセットはこのブラウザ内に保存（最大30件）。作品を変えても利用できます。ブラウザデータを消すと失われます。追加・置換はUNDOで戻せます。';card.append(help);
   }
   // Environment effects are separate from particle layers and their presets.
+  // 8-C-6A: authoring target recipes. Guides are editor-only and never exported as DOM.
+  let textEffectGuideCleanup=null;
+  const textEffectOpen=new WeakMap();
+  function textEffectTargetCard(scene,rerender){
+    const card=document.createElement('details');card.className='desktop-live-card';
+    const summary=document.createElement('summary');summary.textContent='文字・吹き出しエフェクト（対象設定）';card.append(summary);
+    const targets=Array.isArray(scene.presentation?.textEffectTargets)?scene.presentation.textEffectTargets.slice(0,8):[];
+    card.open=textEffectOpen.get(scene)??false;card.addEventListener('toggle',()=>{if(card.isConnected)textEffectOpen.set(scene,card.open);});
+    const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8;margin:4px 0';note.textContent='今は対象の登録と位置確認のみ。原文・背景・読者側の表示は変化しません。';card.append(note);
+    const types=[['text','本文・セリフ全体'],['word','指定文字列'],['character','一文字'],['subtext','サブテキスト'],['bubbleText','吹き出し内の文字'],['bubbleFrame','吹き出しの枠'],['bubbleAll','吹き出し全体']];
+    const list=document.createElement('select');list.setAttribute('aria-label','登録済みの対象');list.add(new Option('＋ 新しい対象','new'));targets.forEach((t,i)=>list.add(new Option(`${i+1}　${types.find(x=>x[0]===t.kind)?.[1]||t.kind}${t.query?'：'+t.query:''}`,String(i))));card.append(list);
+    const field=desktopDetailSelect('干渉対象',types,'text',()=>sync());card.append(field);const select=field.querySelector('select');
+    const makeField=(label,type)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const span=document.createElement('span');span.textContent=label;const inp=document.createElement('input');inp.type=type;wrap.append(span,inp);card.append(wrap);inp.addEventListener('keydown',e=>e.stopPropagation());return {wrap,inp};};
+    const q=makeField('対象文字（完全一致）','text');q.inp.maxLength=200;
+    const occ=makeField('何番目の一致箇所','number');occ.inp.min=1;occ.inp.max=999;occ.inp.step=1;occ.inp.value=1;
+    const status=document.createElement('p');status.setAttribute('role','status');status.style.cssText='font-size:12px;min-height:1em;margin:4px 0';
+    function sync(){q.wrap.hidden=occ.wrap.hidden=!['word','character'].includes(select.value);}
+    function load(){const t=targets[Number(list.value)]||{kind:'text',query:'',occurrence:1};select.value=t.kind;q.inp.value=t.query||'';occ.inp.value=t.occurrence||1;sync();status.textContent='';}
+    list.onchange=load;sync();
+    function spec(){return window.AhakoTextEffectCore?.normalize({kind:select.value,query:q.wrap.hidden?'':q.inp.value,occurrence:occ.inp.value});}
+    function commit(next){textEffectGuideCleanup?.();captureUndo('文字エフェクト対象の変更を元に戻せます');scene.presentation||={};if(next.length)scene.presentation.textEffectTargets=next;else delete scene.presentation.textEffectTargets;textEffectOpen.set(scene,true);scheduleDraftSave(60);refreshLivePlayer({preserveSheet:true,preserveDesktopEditor:true});rerender();}
+    card.append(desktopAction('対象を保存',()=>{const s=spec();if(!s){status.textContent='対象文字を確認してください（一文字は一文字だけ）。';return;}const next=targets.slice();if(list.value==='new'){if(next.length>=8){status.textContent='対象は8件までです。';return;}next.push(s);}else next[Number(list.value)]=s;commit(next);}),desktopAction('登録対象を削除',()=>{if(list.value!=='new')commit(targets.filter((_,i)=>i!==Number(list.value)));}));
+    card.append(desktopAction('プレビューで対象を確認（5秒）',()=>{
+      const s=spec();if(!s){status.textContent='対象文字を確認してください。';return;}
+      textEffectGuideCleanup?.();const p=player;if(!p?.resolveTextEffectTarget){status.textContent='プレビューが利用できません。';return;}
+      const guide=document.createElement('div');guide.setAttribute('aria-hidden','true');guide.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483640;overflow:hidden';document.body.append(guide);
+      let timer=0,end=Date.now()+5000;
+      const cleanup=()=>{clearInterval(timer);guide.remove();if(textEffectGuideCleanup===cleanup)textEffectGuideCleanup=null;};textEffectGuideCleanup=cleanup;
+      function draw(){if(Date.now()>=end||player!==p||p.document?.scenes?.[p.index]?.id!==scene.id||!card.isConnected){cleanup();return;}
+        const found=p.resolveTextEffectTarget(s,scene.id),stage=p.els?.stage?.getBoundingClientRect();guide.replaceChildren();
+        status.textContent=found.status==='ok'?`対象確認：${found.rects.length} 領域`:'対象が表示されていません。文字列・吹き出し設定を確認してください。';
+        if(!stage||found.status!=='ok')return;
+        for(const r of found.rects){const x=Math.max(r.x,stage.left),y=Math.max(r.y,stage.top),right=Math.min(r.x+r.width,stage.right),bottom=Math.min(r.y+r.height,stage.bottom);if(right<=x||bottom<=y)continue;const box=document.createElement('div');box.style.cssText=`position:absolute;left:${x}px;top:${y}px;width:${right-x}px;height:${bottom-y}px;box-sizing:border-box;border:1px dashed #ffd368;background:rgba(255,211,104,.09);`;guide.append(box);}
+      }
+      draw();if(guide.isConnected)timer=setInterval(draw,100);
+    }),desktopAction('ガイドを閉じる',()=>textEffectGuideCleanup?.()),status);
+    return card;
+  }
+
   const sceneEnvironmentDisclosure=new WeakMap(),sceneEnvironmentDetail=new WeakMap();
   const sceneProjectileDisclosure=new WeakMap(),sceneProjectileDetail=new WeakMap();
   // 8-C-5A-3: editor-only, transactional direct placement. All coordinates use the same stage as Core.
@@ -19594,6 +19633,7 @@ function openDesktopTextDetail(){
     if(activeFormatCard && effectBody && timingAnchor)effectBody.insertBefore(activeFormatCard,timingAnchor);
     else if(activeFormatCard)panes.effect.appendChild(activeFormatCard);
     if(flowCommentCard)panes.effect.appendChild(flowCommentCard);
+    if(!mangaActive())panes.effect.appendChild(textEffectTargetCard(scene,()=>renderDesktopLivePanel()));
     panes.effect.appendChild(buildCreditsEditor(scene));
     // RPG command editor belongs to the visible Live Editor > Effects tab.
     // The Advanced inspector is not the editor shown in desktop/iPhone Live mode.
@@ -20287,6 +20327,7 @@ function openDesktopTextDetail(){
     }
 
     if(kind==='effect'){
+      if(!mangaActive())liveEditSheetBody.append(textEffectTargetCard(scene,()=>renderLiveEditSheet('effect')));
       const p=ensurePresentation(scene);p.text ||= {};
       const makeSelect=(label,values,current,onchange)=>{
         const wrap=document.createElement('label');wrap.className='live-edit-field';wrap.append(label);
