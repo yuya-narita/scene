@@ -8785,13 +8785,22 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  function normalize(c){if(!c?.enabled)return null;return {enabled:true,mode:modes.includes(c.mode)?c.mode:'release',color:/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:'#83e7b4',strength:n(c.strength,65,0,100),size:n(c.size,12,1,80),angle:n(c.angle,0,-180,180),distance:n(c.distance,35,0,100),charge:n(c.charge,.2,0,5),duration:n(c.duration,.6,.1,10),delay:n(c.delay,0,0,30),destination:normalizeDestination(c.destination)};}
  g.AhakoTextCast=Object.freeze({normalize});
  // 8-C-6A-4: non-destructive impact, bound to the actual Cast arrival.
- function normalizeImpact(v){if(!v?.enabled)return null;return {enabled:true,trigger:v.trigger==='arrival'?'arrival':'self',mode:['shake','elastic','flash','recoil'].includes(v.mode)?v.mode:'shake',strength:n(v.strength,65,0,100),duration:n(v.duration,.45,.1,5),delay:n(v.delay,0,0,30),color:/^#[0-9a-f]{6}$/i.test(v.color||'')?v.color:'#83e7b4'};}
- g.AhakoTextImpact=Object.freeze({normalize:normalizeImpact});
+ function normalizeImpact(v){if(!v?.enabled)return null;return {enabled:true,trigger:v.trigger==='arrival'?'arrival':'self',mode:['shake','elastic','flash','recoil','compress','stretch'].includes(v.mode)?v.mode:'shake',strength:n(v.strength,65,0,100),duration:n(v.duration,.45,.1,5),delay:n(v.delay,0,0,30),color:/^#[0-9a-f]{6}$/i.test(v.color||'')?v.color:'#83e7b4',axis:['legacy','horizontal','vertical','both'].includes(v.axis)?v.axis:'legacy',cycles:Math.round(n(v.cycles,0,0,12)),amplitude:n(v.amplitude,100,0,250),glow:n(v.glow,100,0,100)};}
+ // 8-C-6B-1: reusable damped deformation, without modifying original DOM layout.
+ function impactFrames(i,bounds){
+ const k=i.strength/100, px=Math.min(28,Math.max(5,bounds.height*.22))*k;
+ if(i.axis==='legacy'&&i.cycles===0&&i.amplitude===100&&!['compress','stretch'].includes(i.mode))return i.mode==='elastic'?[{scale:'1 1'},{scale:`${1+k*.35} ${1-k*.32}`,offset:.22},{scale:`${1-k*.12} ${1+k*.15}`,offset:.55},{scale:'1 1'}]:i.mode==='recoil'?[{translate:'0px 0px'},{translate:`${px}px ${-px*.5}px`,offset:.22},{translate:`${-px*.25}px 0px`,offset:.65},{translate:'0px 0px'}]:[{translate:'0px 0px'},{translate:`${-px}px 0px`,offset:.15},{translate:`${px}px ${px*.2}px`,offset:.32},{translate:`${-px*.5}px 0px`,offset:.52},{translate:`${px*.2}px 0px`,offset:.75},{translate:'0px 0px'}];
+ const axis=i.axis==='legacy'?'horizontal':i.axis, cycles=i.cycles|| (i.mode==='shake'?3:i.mode==='elastic'?2:1), count=Math.max(16,cycles*8), a=k*i.amplitude/100;
+ const frames=[];for(let j=0;j<=count;j++){const t=j/count;const envelope=(1-t)**1.5;const wave=j===0||j===count?0:Math.sin(2*Math.PI*cycles*t)*envelope;
+ if(i.mode==='shake'||i.mode==='recoil'){const v=(i.mode==='shake'?wave:Math.sin(Math.PI*t)*envelope)*px*i.amplitude/100;frames.push({offset:t,translate:`${axis==='vertical'?0:v}px ${axis==='horizontal'?0:axis==='both'?v*.7:v}px`});}
+ else{const v=i.mode==='elastic'?wave:Math.sin(Math.PI*t)*envelope*(i.mode==='compress'?-1:1);const d=v*a*.75;const primary=Math.max(.12,1+d),secondary=Math.max(.12,1-d*.55);frames.push({offset:t,scale:axis==='vertical'?`${secondary} ${primary}`:axis==='both'?`${primary} ${primary}`:`${primary} ${secondary}`});}}
+ return frames;
+ }
+ g.AhakoTextImpact=Object.freeze({normalize:normalizeImpact,frames:impactFrames});
  function beginImpact(s,e,f,now,reduced){const i=e.i;if(!i||!i.strength||f?.status!=='ok')return;const item={f, i, start:now, duration:reduced?Math.min(.35,i.duration):i.duration,anim:null};s.impacts.push(item);
  const partial=['word','character'].includes(f.spec?.kind);const el=f.spec?.kind==='bubbleFrame'?(f.element.querySelector(':scope > .sp-handdrawn-frame-svg')||null):f.element;
  if(reduced||partial||!el?.animate||i.mode==='flash')return;
- const k=i.strength/100, px=Math.min(28,Math.max(5,f.bounds.height*.22))*k;
- const frames=i.mode==='elastic'?[{scale:'1 1'},{scale:`${1+k*.35} ${1-k*.32}`,offset:.22},{scale:`${1-k*.12} ${1+k*.15}`,offset:.55},{scale:'1 1'}]:i.mode==='recoil'?[{translate:'0px 0px'},{translate:`${px}px ${-px*.5}px`,offset:.22},{translate:`${-px*.25}px 0px`,offset:.65},{translate:'0px 0px'}]:[{translate:'0px 0px'},{translate:`${-px}px 0px`,offset:.15},{translate:`${px}px ${px*.2}px`,offset:.32},{translate:`${-px*.5}px 0px`,offset:.52},{translate:`${px*.2}px 0px`,offset:.75},{translate:'0px 0px'}];
+ const frames=impactFrames(i,f.bounds);
  try{item.anim=el.animate(frames,{duration:item.duration*1000,easing:'linear',fill:'none',composite:'add'});}catch(_){} }
  
  function stop(p){const s=p._ahTextCast;if(!s)return;cancelAnimationFrame(s.raf);for(const i of s.impacts||[])i.anim?.cancel();s.canvas.remove();p._ahTextCast=null;}
@@ -8815,7 +8824,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  for(let i=0;i<15;i++){const k=Math.max(0,q-i*.018);dot(x+(ex-x)*k,y+(ey-y)*k,radius*(1-i/20),c.color,fade*(1-i/15)*.65);}dot(x+(ex-x)*q,y+(ey-y)*q,radius,c.color,power*Math.min(1,(1-q)*8,q*8));
  }
  // Keep the arrival reaction alive after the projectile itself ends.
- s.impacts=s.impacts.filter(item=>{const q=(now-item.start)/1000/item.duration;if(q>=1||!item.f.element?.isConnected){item.anim?.cancel();return false;}const i=item.i;const power=i.strength/100;const alpha=Math.sin(Math.PI*Math.min(1,q+.12))*power;const f=item.f;for(const rr of f.rects.slice(0,64)){const x=(rr.x+rr.width/2-r.left)*sx,y=(rr.y+rr.height/2-r.top)*sy;const rad=Math.max(5,Math.min(85,Math.max(rr.width*sx,rr.height*sy)*.65+10));dot(x,y,rad,i.color,alpha*(i.mode==='flash'?.8:.35));}return true;});
+ s.impacts=s.impacts.filter(item=>{const q=(now-item.start)/1000/item.duration;if(q>=1||!item.f.element?.isConnected){item.anim?.cancel();return false;}const i=item.i;const power=i.strength/100;const alpha=Math.sin(Math.PI*Math.min(1,q+.12))*power;const f=item.f;for(const rr of f.rects.slice(0,64)){const x=(rr.x+rr.width/2-r.left)*sx,y=(rr.y+rr.height/2-r.top)*sy;const rad=Math.max(5,Math.min(85,Math.max(rr.width*sx,rr.height*sy)*.65+10));dot(x,y,rad,i.color,alpha*(i.mode==='flash'?.8:.35)*i.glow/100);}return true;});
  ctx.globalAlpha=1;if(!s.impacts.length&&entries.every(e=>(!e.c||!e.c.strength||e.done)&&(!e.i||e.i.trigger!=='self'||e.selfDone||!e.i.strength))){stop(p);return;}s.raf=requestAnimationFrame(tick);
  }s.raf=requestAnimationFrame(tick);
  }
