@@ -4165,7 +4165,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const item=source.item,stage=this.els.stage;
       const water=item.kind==='water';
       const num=(v,d,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
-      const mode=['pillar','ground','screen','campfire','scatter'].includes(item.mode)?item.mode:'ground';
+      const mode=['pillar','ground','screen','campfire','scatter','floating','aura','jet'].includes(item.mode)?item.mode:'ground';
       const tone=['orange','blue','violet','dark'].includes(item.tone)?item.tone:'orange';
       const opacity=num(item.opacity,85,0,100)/100;if(!opacity)return;
       const cx=num(item.x,50,0,100)/100,base=num(item.y,100,0,100)/100;
@@ -4184,6 +4184,18 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const hash=(u,v)=>table[(Math.imul(u,374761393)^Math.imul(v,668265263))&4095];
       const noise=(x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const at=hash;const p=at(ix,iy),q=at(ix,iy+1);return p+(at(ix+1,iy)-p)*a+(q+(at(ix+1,iy+1)-q)*a-p-(at(ix+1,iy)-p)*a)*b;};
       const clamp=v=>Math.max(0,Math.min(1,v));
+      // Phase 8-C-5A-6: root treatment is independent of the fire shape.
+      const rootMode=['flat','soft','wavy','taper'].includes(item.fireRoot)?item.fireRoot:(mode==='jet'?'taper':'flat');
+      const rootAlpha=(u,v,t)=>{
+        if(rootMode==='flat')return 1;
+        if(rootMode==='soft')return clamp(v/.19);
+        if(rootMode==='wavy')return clamp((v-(.045+.05*noise(u*6,t*1.5)))/.12);
+        return clamp(v/.16)*clamp((.13+v*3.5-Math.abs(u))*5);
+      };
+      const centeredFire=!water&&(mode==='floating'||mode==='aura');
+      const auraThickness=num(item.auraThickness,30,5,95)/100;
+      const auraPadding=num(item.auraPadding,10,0,45)/100;
+      const auraGlow=num(item.auraGlow,45,0,100)/100;
       // Stable authored fire points: no per-frame randomness or extra canvases.
       const pointFire=!water&&(mode==='campfire'||mode==='scatter');
       const pointCount=mode==='scatter'?Math.round(num(item.fireCount,8,1,24)):1;
@@ -4231,6 +4243,33 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
             }
           }ctx.putImageData(image,0,0);return;
         }
+        // Centered shapes use an elliptical field rather than a clipped ground plane.
+        // The inner aura stays transparent; dimensions refer to the outer guide.
+        if(centeredFire){
+          const minX=Math.max(0,Math.floor((cx-width/2)*W)),maxX=Math.min(W,Math.ceil((cx+width/2)*W));
+          const minY=Math.max(0,Math.floor((base-height/2)*H)),maxY=Math.min(H,Math.ceil((base+height/2)*H));
+          for(let j=minY;j<maxY;j++)for(let i=minX;i<maxX;i++){
+            const u=((i+.5)/W-cx)*2/width,v=((j+.5)/H-base)*2/height;
+            const r=Math.hypot(u,v);if(r>=1)continue;
+            const n=noise(u*4,v*5+t*2.2)*.6+noise(u*9,v*11+t*4.3)*.28+noise(u*19,v*23+t*7)*.12;
+            const wobble=(n-.5)*turbulence*.26;
+            const outer=clamp((.91+wobble-r)*8)*clamp((1-r)*10);
+            let field,alpha;
+            if(mode==='aura'){
+              const inner=Math.min(.9,Math.max(.04,.9-auraThickness+auraPadding));
+              const ring=clamp((r-inner-wobble*.45)*12)*outer;
+              const core=clamp(1-Math.abs(r-(inner+.91)/2)/Math.max(.06,(.91-inner)*.55));
+              field=clamp(core*.8+n*.6-.12);alpha=ring*clamp(.35+n*.9);
+              alpha=Math.max(alpha,outer*clamp((r-inner+.07)*8)*auraGlow*.22);
+            }else{
+              field=clamp((1-r)*.85+(n-.4)*.8);alpha=outer*clamp(field*3.1);
+            }
+            const heat=clamp(field*1.15)*4,k=Math.min(3,Math.floor(heat)),f=heat-k,idx=(j*W+i)*4;
+            for(let c=0;c<3;c++)data[idx+c]=palette[k][c]+(palette[k+1][c]-palette[k][c])*f;
+            data[idx+3]=Math.round(255*alpha*opacity*gain);
+          }
+          ctx.putImageData(image,0,0);return;
+        }
         if(pointFire){
           for(const p of points){
             const age=elapsed-p.offset;if(animate&&!reduced&&age<0)continue;
@@ -4249,7 +4288,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
                 const x=u*4.2+(noise(u*2,v*3-pt)-.5)*turbulence*1.7,y=v*4.4-pt*2.3;
                 const n=noise(x,y)*.55+noise(x*2.1,y*2.1)*.30+noise(x*4.3,y*4.3)*.15;
                 const field=(1-v)*.93+(n-.48)*(.5+turbulence*.95)+Math.min(1,envelope)*.24-.18;
-                const a=clamp(field*4.6)*clamp(envelope*5)*clamp((1.18-v)*5)*opacity*gain*strength;
+                const a=clamp(field*4.6)*clamp(envelope*5)*clamp((1.18-v)*5)*opacity*gain*strength*rootAlpha(u,v,pt);
                 if(a<=.005)continue;
                 const heat=clamp(field*1.55)*4,k=Math.min(3,Math.floor(heat)),f=heat-k,idx=(j*W+i)*4;
                 const oldA=data[idx+3]/255,outA=a+oldA*(1-a);
@@ -4267,13 +4306,13 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
             // For a field reaching a viewport edge, extend the flame envelope beyond it.
             // Keep the authored width and noise coordinates unchanged.
             const left=cx-width/2,right=cx+width/2,shifted=u+sway;
-            const envelopeU=mode==='pillar'?shifted:Math.max(left<=0?-.65:-Infinity,Math.min(right>=1?.65:Infinity,shifted));
-            const envelope=mode==='pillar'?1-Math.abs(envelopeU)/(Math.max(.14,1-v*.75)):1-Math.max(0,Math.abs(envelopeU)-.65)/.35;
+            const envelopeU=(mode==='pillar'||mode==='jet')?shifted:Math.max(left<=0?-.65:-Infinity,Math.min(right>=1?.65:Infinity,shifted));
+            const envelope=(mode==='pillar'||mode==='jet')?1-Math.abs(envelopeU)/(mode==='jet'?Math.max(.12,Math.sin(Math.PI*clamp(v/1.25))):Math.max(.14,1-v*.75)):1-Math.max(0,Math.abs(envelopeU)-.65)/.35;
             if(envelope<=0)continue;
             const x=u*4.2+(noise(u*2,v*3-t)-.5)*turbulence*1.7,y=v*4.4-t*2.3;
             const n=noise(x,y)*.55+noise(x*2.1,y*2.1)*.30+noise(x*4.3,y*4.3)*.15;
             const field=(1-v)*.93+(n-.48)*(.5+turbulence*.95)+Math.min(1,envelope)*.24-.18;
-            const a=clamp(field*4.6)*clamp(envelope*5)*clamp((1.18-v)*5);if(a<=.005)continue;
+            const a=clamp(field*4.6)*clamp(envelope*5)*clamp((1.18-v)*5)*rootAlpha(u,v,t);if(a<=.005)continue;
             const heat=clamp(field*1.55)*4,k=Math.min(3,Math.floor(heat)),f=heat-k,idx=(j*W+i)*4;
             for(let c=0;c<3;c++)data[idx+c]=palette[k][c]+(palette[k+1][c]-palette[k][c])*f;
             data[idx+3]=Math.round(a*opacity*gain*255);
