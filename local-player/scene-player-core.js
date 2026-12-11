@@ -4169,7 +4169,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const tone=['orange','blue','violet','dark'].includes(item.tone)?item.tone:'orange';
       const opacity=num(item.opacity,85,0,100)/100;if(!opacity)return;
       const cx=num(item.x,50,0,100)/100,base=num(item.y,100,0,100)/100;
-      const width=num(item.width,mode==='pillar'?35:100,5,200)/100,height=num(item.height,mode==='screen'?100:mode==='pillar'?65:35,5,150)/100;
+      const authoredWidth=num(item.width,mode==='pillar'?35:100,5,200)/100,height=num(item.height,mode==='screen'?100:mode==='pillar'?65:35,5,150)/100;
       const speed=num(item.speed,100,1,300)/100,turbulence=num(item.turbulence,65,0,100)/100;
       const delay=num(item.delay,0,0,30)*1000,duration=num(item.duration,0,0,120)*1000,fade=num(item.fade,0.5,0,5)*1000;
       const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4192,6 +4192,8 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         if(rootMode==='wavy')return clamp((v-(.045+.05*noise(u*6,t*1.5)))/.12);
         return clamp(v/.16)*clamp((.13+v*3.5-Math.abs(u))*5);
       };
+      const fixedAspect=!water&&(item.fireWidthBasis==='aspect'||(item.fireWidthBasis!=='screen'&&['pillar','campfire','floating','aura','jet'].includes(mode)));
+      const fireRise=num(item.fireRise,.8,0,10)*1000;
       const centeredFire=!water&&(mode==='floating'||mode==='aura');
       const auraThickness=num(item.auraThickness,30,5,95)/100;
       const auraPadding=num(item.auraPadding,10,0,45)/100;
@@ -4205,8 +4207,8 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const random=()=>{pointSeed=(Math.imul(pointSeed,1664525)+1013904223)>>>0;return pointSeed/4294967296;};
       const points=pointFire?Array.from({length:pointCount},(_,i)=>{
         const factor=1+(random()*2-1)*variation*.8;
-        const pw=mode==='campfire'?width:Math.min(width,width*pointSize*factor),ph=mode==='campfire'?height:Math.min(height,height*pointSize*factor);
-        const px=mode==='campfire'?cx:cx+(random()-.5)*Math.max(0,width-pw),py=mode==='campfire'?base:base-random()*Math.max(0,height-ph*1.25);
+        const pw=mode==='campfire'?authoredWidth:Math.min(authoredWidth,authoredWidth*pointSize*factor),ph=mode==='campfire'?height:Math.min(height,height*pointSize*factor);
+        const px=mode==='campfire'?cx:cx+(random()-.5)*Math.max(0,authoredWidth-pw),py=mode==='campfire'?base:base-random()*Math.max(0,height-ph*1.25);
         return {x:px,y:py,w:pw,h:ph,offset:i*gap,phase:random()*40};
       }):[];
       let raf=0,timer=0,endTimer=0,stopped=false,startAt=0,last=-Infinity,image=null;
@@ -4218,6 +4220,15 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         const elapsed=Math.max(0,now-startAt),t=reduced||!animate?1.3:elapsed/1000*speed;
         const gain=animate?Math.min(1,fade?elapsed/fade:1,duration&&fade?Math.max(0,(duration-elapsed)/fade):1):1;
         const data=image.data;data.fill(0);
+        // Local fire uses a portrait-reference width relative to stage height.
+        // Ground and water retain screen-relative width by default.
+        const widthFactor=fixedAspect?h*9/(16*w):1;
+        const fullWidth=authoredWidth*widthFactor;
+        const growth=water||pointFire||!animate||reduced||!fireRise?1:clamp(elapsed/fireRise);
+        if(growth<=0){ctx.putImageData(image,0,0);return;}
+        const eased=1-Math.pow(1-growth,2);
+        const width=fullWidth*(.25+.75*Math.sqrt(eased));
+        const grownHeight=height*(.04+.96*eased);
         if(water){
           const rise=num(item.rise,2,0,30)*1000;
           const initial=num(item.startLevel,0,0,150)/100;
@@ -4247,9 +4258,9 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         // The inner aura stays transparent; dimensions refer to the outer guide.
         if(centeredFire){
           const minX=Math.max(0,Math.floor((cx-width/2)*W)),maxX=Math.min(W,Math.ceil((cx+width/2)*W));
-          const minY=Math.max(0,Math.floor((base-height/2)*H)),maxY=Math.min(H,Math.ceil((base+height/2)*H));
+          const minY=Math.max(0,Math.floor((base-grownHeight/2)*H)),maxY=Math.min(H,Math.ceil((base+grownHeight/2)*H));
           for(let j=minY;j<maxY;j++)for(let i=minX;i<maxX;i++){
-            const u=((i+.5)/W-cx)*2/width,v=((j+.5)/H-base)*2/height;
+            const u=((i+.5)/W-cx)*2/width,v=((j+.5)/H-base)*2/grownHeight;
             const r=Math.hypot(u,v);if(r>=1)continue;
             const n=noise(u*4,v*5+t*2.2)*.6+noise(u*9,v*11+t*4.3)*.28+noise(u*19,v*23+t*7)*.12;
             const wobble=(n-.5)*turbulence*.26;
@@ -4266,7 +4277,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
             }
             const heat=clamp(field*1.15)*4,k=Math.min(3,Math.floor(heat)),f=heat-k,idx=(j*W+i)*4;
             for(let c=0;c<3;c++)data[idx+c]=palette[k][c]+(palette[k+1][c]-palette[k][c])*f;
-            data[idx+3]=Math.round(255*alpha*opacity*gain);
+            data[idx+3]=Math.round(255*alpha*opacity*gain*eased);
           }
           ctx.putImageData(image,0,0);return;
         }
@@ -4276,14 +4287,14 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
             const grow=!animate||reduced||!ignition?1:clamp(age/ignition);
             const die=animate&&!reduced&&duration&&extinguish?clamp((duration-elapsed)/extinguish):1;
             const strength=grow*die;if(strength<=.001)continue;
-            const ph=p.h*(.12+.88*strength),pw=p.w*(.25+.75*Math.sqrt(strength)),pt=t+p.phase;
-            const minX=Math.max(0,Math.floor((p.x-pw*.75)*W)),maxX=Math.min(W,Math.ceil((p.x+pw*.75)*W));
+            const ph=p.h*(.12+.88*strength),pw=p.w*widthFactor*(.25+.75*Math.sqrt(strength)),pt=t+p.phase,px=cx+(p.x-cx)*widthFactor;
+            const minX=Math.max(0,Math.floor((px-pw*.75)*W)),maxX=Math.min(W,Math.ceil((px+pw*.75)*W));
             const minY=Math.max(0,Math.floor((p.y-ph*1.25)*H)),maxY=Math.min(H,Math.ceil(p.y*H));
             for(let j=minY;j<maxY;j++){
               const v=(p.y-(j+.5)/H)/ph;if(v<0||v>1.25)continue;
               const sway=(noise(v*2.8,pt*.75)-.5)*turbulence*v*.8;
               for(let i=minX;i<maxX;i++){
-                const u=((i+.5)/W-p.x)/pw*2;
+                const u=((i+.5)/W-px)/pw*2;
                 const envelope=1-Math.abs(u+sway)/Math.max(.14,1-v*.75);if(envelope<=0)continue;
                 const x=u*4.2+(noise(u*2,v*3-pt)-.5)*turbulence*1.7,y=v*4.4-pt*2.3;
                 const n=noise(x,y)*.55+noise(x*2.1,y*2.1)*.30+noise(x*4.3,y*4.3)*.15;
@@ -4299,7 +4310,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           }ctx.putImageData(image,0,0);return;
         }
         for(let j=0;j<H;j++){
-          const v=(base-(j+.5)/H)/height;if(v<0||v>1.25)continue;
+          const v=(base-(j+.5)/H)/grownHeight;if(v<0||v>1.25)continue;
           const sway=(noise(v*2.8,t*.75)-.5)*turbulence*v*.8;
           for(let i=0;i<W;i++){
             const u=((i+.5)/W-cx)/width*2;
@@ -4315,7 +4326,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
             const a=clamp(field*4.6)*clamp(envelope*5)*clamp((1.18-v)*5)*rootAlpha(u,v,t);if(a<=.005)continue;
             const heat=clamp(field*1.55)*4,k=Math.min(3,Math.floor(heat)),f=heat-k,idx=(j*W+i)*4;
             for(let c=0;c<3;c++)data[idx+c]=palette[k][c]+(palette[k+1][c]-palette[k][c])*f;
-            data[idx+3]=Math.round(a*opacity*gain*255);
+            data[idx+3]=Math.round(a*opacity*gain*eased*255);
           }
         }ctx.putImageData(image,0,0);
       };
