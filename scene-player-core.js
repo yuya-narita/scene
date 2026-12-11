@@ -4164,7 +4164,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const item=source.item,stage=this.els.stage;
       const water=item.kind==='water';
       const num=(v,d,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d;
-      const mode=['pillar','ground','screen'].includes(item.mode)?item.mode:'ground';
+      const mode=['pillar','ground','screen','campfire','scatter'].includes(item.mode)?item.mode:'ground';
       const tone=['orange','blue','violet','dark'].includes(item.tone)?item.tone:'orange';
       const opacity=num(item.opacity,85,0,100)/100;if(!opacity)return;
       const cx=num(item.x,50,0,100)/100,base=num(item.y,100,0,100)/100;
@@ -4183,6 +4183,19 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const hash=(u,v)=>table[(Math.imul(u,374761393)^Math.imul(v,668265263))&4095];
       const noise=(x,y)=>{const ix=Math.floor(x),iy=Math.floor(y);let a=x-ix,b=y-iy;a=a*a*(3-2*a);b=b*b*(3-2*b);const at=hash;const p=at(ix,iy),q=at(ix,iy+1);return p+(at(ix+1,iy)-p)*a+(q+(at(ix+1,iy+1)-q)*a-p-(at(ix+1,iy)-p)*a)*b;};
       const clamp=v=>Math.max(0,Math.min(1,v));
+      // Stable authored fire points: no per-frame randomness or extra canvases.
+      const pointFire=!water&&(mode==='campfire'||mode==='scatter');
+      const pointCount=mode==='scatter'?Math.round(num(item.fireCount,8,1,24)):1;
+      const pointSize=num(item.fireSize,28,5,100)/100,variation=num(item.fireVariation,45,0,100)/100;
+      const ignition=num(item.fireIgnition,0,0,10)*1000,gap=num(item.fireInterval,0,0,5)*1000,extinguish=num(item.fireExtinguish,0,0,10)*1000;
+      let pointSeed=Math.round(num(item.fireSeed,1,1,99999));
+      const random=()=>{pointSeed=(Math.imul(pointSeed,1664525)+1013904223)>>>0;return pointSeed/4294967296;};
+      const points=pointFire?Array.from({length:pointCount},(_,i)=>{
+        const factor=1+(random()*2-1)*variation*.8;
+        const pw=mode==='campfire'?width:Math.min(width,width*pointSize*factor),ph=mode==='campfire'?height:Math.min(height,height*pointSize*factor);
+        const px=mode==='campfire'?cx:cx+(random()-.5)*Math.max(0,width-pw),py=mode==='campfire'?base:base-random()*Math.max(0,height-ph*1.25);
+        return {x:px,y:py,w:pw,h:ph,offset:i*gap,phase:random()*40};
+      }):[];
       let raf=0,timer=0,endTimer=0,stopped=false,startAt=0,last=-Infinity,image=null;
       const stop=()=>{if(stopped)return;stopped=true;clearTimeout(timer);clearTimeout(endTimer);cancelAnimationFrame(raf);host.remove();canvas.width=canvas.height=1;image=null;};this._spEnvironmentStop=stop;
       const draw=now=>{
@@ -4214,6 +4227,34 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
               const mix=clamp(.8-d*.65+shimmer),white=clamp(rim*.95+ripple*(1-d)*foam);
               const idx=(j*W+i)*4;for(let c=0;c<3;c++){const col=colors[0][c]+(colors[1][c]-colors[0][c])*mix;data[idx+c]=col+(colors[2][c]-col)*white;}
               data[idx+3]=Math.round(255*opacity*gain*edge*clamp(depth*H+0.3)*(.55+.35*d+.1*rim));
+            }
+          }ctx.putImageData(image,0,0);return;
+        }
+        if(pointFire){
+          for(const p of points){
+            const age=elapsed-p.offset;if(animate&&!reduced&&age<0)continue;
+            const grow=!animate||reduced||!ignition?1:clamp(age/ignition);
+            const die=animate&&!reduced&&duration&&extinguish?clamp((duration-elapsed)/extinguish):1;
+            const strength=grow*die;if(strength<=.001)continue;
+            const ph=p.h*(.12+.88*strength),pw=p.w*(.25+.75*Math.sqrt(strength)),pt=t+p.phase;
+            const minX=Math.max(0,Math.floor((p.x-pw*.75)*W)),maxX=Math.min(W,Math.ceil((p.x+pw*.75)*W));
+            const minY=Math.max(0,Math.floor((p.y-ph*1.25)*H)),maxY=Math.min(H,Math.ceil(p.y*H));
+            for(let j=minY;j<maxY;j++){
+              const v=(p.y-(j+.5)/H)/ph;if(v<0||v>1.25)continue;
+              const sway=(noise(v*2.8,pt*.75)-.5)*turbulence*v*.8;
+              for(let i=minX;i<maxX;i++){
+                const u=((i+.5)/W-p.x)/pw*2;
+                const envelope=1-Math.abs(u+sway)/Math.max(.14,1-v*.75);if(envelope<=0)continue;
+                const x=u*4.2+(noise(u*2,v*3-pt)-.5)*turbulence*1.7,y=v*4.4-pt*2.3;
+                const n=noise(x,y)*.55+noise(x*2.1,y*2.1)*.30+noise(x*4.3,y*4.3)*.15;
+                const field=(1-v)*.93+(n-.48)*(.5+turbulence*.95)+Math.min(1,envelope)*.24-.18;
+                const a=clamp(field*4.6)*clamp(envelope*5)*clamp((1.18-v)*5)*opacity*gain*strength;
+                if(a<=.005)continue;
+                const heat=clamp(field*1.55)*4,k=Math.min(3,Math.floor(heat)),f=heat-k,idx=(j*W+i)*4;
+                const oldA=data[idx+3]/255,outA=a+oldA*(1-a);
+                for(let c=0;c<3;c++){const col=palette[k][c]+(palette[k+1][c]-palette[k][c])*f;data[idx+c]=(col*a+data[idx+c]*oldA*(1-a))/outA;}
+                data[idx+3]=Math.round(outA*255);
+              }
             }
           }ctx.putImageData(image,0,0);return;
         }
