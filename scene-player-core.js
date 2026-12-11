@@ -8925,7 +8925,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
   function locate(article,raw){
     const spec=normalize(raw);if(!spec)return {status:'invalid',rects:[],bounds:null};
     const fail=status=>({status,rects:[],bounds:null,spec});
-    if(!article||!article.isConnected)return fail('not-mounted');
+    if(!article||!article.isConnected||article.classList.contains('is-disappeared'))return fail('not-mounted');
     const main=article.querySelector(':scope > .sp-text, :scope > .sp-handdrawn-frame > .sp-text, .sp-chat-bubble > .sp-text, .sp-web-board-text');
     const bubble=main?.closest('.sp-handdrawn-frame,.sp-chat-bubble');
     const target=spec.kind==='subtext'?article.querySelector(':scope > .sp-subtext'):spec.kind==='bubbleFrame'||spec.kind==='bubbleAll'?bubble:main;
@@ -9016,7 +9016,8 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  'use strict';const P=g.ScenePlayerCore?.prototype;if(!P)return;
  const n=(v,d,l,h)=>v==null||v===''||!Number.isFinite(Number(v))?d:Math.max(l,Math.min(h,Number(v)));
  const modes=['release','shoot','transfer','fizzle'];
- function normalize(c){if(!c?.enabled)return null;return {enabled:true,mode:modes.includes(c.mode)?c.mode:'release',color:/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:'#83e7b4',strength:n(c.strength,65,0,100),size:n(c.size,12,1,80),angle:n(c.angle,0,-180,180),distance:n(c.distance,35,0,100),charge:n(c.charge,.2,0,5),duration:n(c.duration,.6,.1,10),delay:n(c.delay,0,0,30),destination:g.AhakoTextEffectCore.normalize(c.destination)||null};}
+ function normalizeDestination(raw){const d=g.AhakoTextEffectCore.normalize(raw);if(!d)return null; if(typeof raw.sceneId==='string'&&raw.sceneId)d.sceneId=raw.sceneId;return d;}
+ function normalize(c){if(!c?.enabled)return null;return {enabled:true,mode:modes.includes(c.mode)?c.mode:'release',color:/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:'#83e7b4',strength:n(c.strength,65,0,100),size:n(c.size,12,1,80),angle:n(c.angle,0,-180,180),distance:n(c.distance,35,0,100),charge:n(c.charge,.2,0,5),duration:n(c.duration,.6,.1,10),delay:n(c.delay,0,0,30),destination:normalizeDestination(c.destination)};}
  g.AhakoTextCast=Object.freeze({normalize});
  function stop(p){const s=p._ahTextCast;if(!s)return;cancelAnimationFrame(s.raf);s.canvas.remove();p._ahTextCast=null;}
  function start(p,preview=false){stop(p);const stage=p.els?.stage,scene=p.document?.scenes?.[p.index];if(!stage||!scene||p._audioRenderMode==='cover')return;
@@ -9028,7 +9029,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  const scale=Math.min(1,800/Math.max(w,h)),cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}ctx.setTransform(cw/w,0,0,ch/h,0,0);ctx.clearRect(0,0,w,h);const sx=w/r.width,sy=h/r.height,base=Math.min(w,h);let pending=false;
  const center=f=>[(f.bounds.x+f.bounds.width/2-r.left)*sx,(f.bounds.y+f.bounds.height/2-r.top)*sy];
  function dot(x,y,rad,col,alpha){if(rad<=0||alpha<=0)return;const gr=ctx.createRadialGradient(x,y,0,x,y,rad);gr.addColorStop(0,col);gr.addColorStop(.35,col);gr.addColorStop(1,col+'00');ctx.globalAlpha=Math.min(1,alpha);ctx.fillStyle=gr;ctx.fillRect(x-rad,y-rad,rad*2,rad*2);}
- for(const e of entries){const c=e.c;if(e.done)continue;pending=true;if((now-s.start)/1000<(preview?0:c.delay))continue;const f=p.resolveTextEffectTarget(e.target,scene.id);if(f.status!=='ok'){if((now-s.start)/1000>60+c.delay)e.done=true;continue;}let dest=null;if(c.mode==='transfer'){dest=c.destination&&p.resolveTextEffectTarget(c.destination,scene.id);if(dest?.status!=='ok'){if((now-s.start)/1000>60+c.delay)e.done=true;continue;}}if(e.born===null)e.born=now;const t=(now-e.born)/1000,charge=reduced?0:c.charge,duration=reduced?Math.min(.35,c.duration):c.duration;if(t>=charge+duration){e.done=true;continue;}
+ for(const e of entries){const c=e.c;if(e.done)continue;pending=true;if((now-s.start)/1000<(preview?0:c.delay))continue;const f=p.resolveTextEffectTarget(e.target,scene.id);if(f.status!=='ok'){if((now-s.start)/1000>60+c.delay)e.done=true;continue;}let dest=null;if(c.mode==='transfer'){dest=c.destination&&p.resolveTextEffectTarget(c.destination,c.destination.sceneId??scene.id);if(dest?.status!=='ok'){if((now-s.start)/1000>60+c.delay)e.done=true;continue;}}if(e.born===null)e.born=now;const t=(now-e.born)/1000,charge=reduced?0:c.charge,duration=reduced?Math.min(.35,c.duration):c.duration;if(t>=charge+duration){e.done=true;continue;}
  const [x,y]=center(f),radius=Math.max(2,c.size),power=c.strength/100;const a=c.angle*Math.PI/180;const [ex,ey]=dest?center(dest):[x+Math.cos(a)*base*c.distance/100,y+Math.sin(a)*base*c.distance/100];
  if(t<charge){const q=t/Math.max(.001,charge);for(let i=0;i<12;i++){const ang=i*2.399+t*2;const d=(1-q)*radius*3+radius*.25;dot(x+Math.cos(ang)*d,y+Math.sin(ang)*d,radius*.35,c.color,power*(.25+q*.5));}dot(x,y,radius*(.4+q),c.color,power*q*.5);continue;}
  const q=Math.max(0,Math.min(1,(t-charge)/duration)),fade=Math.sin(Math.PI*q)*power;
