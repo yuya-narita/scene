@@ -15093,23 +15093,35 @@ function startInlineTextEdit(field='text',targetEl=null){
   const textEffectOpen=new WeakMap();
   function textEffectTargetCard(scene,rerender){
     const card=document.createElement('details');card.className='desktop-live-card';
-    const summary=document.createElement('summary');summary.textContent='文字・吹き出しエフェクト（対象設定）';card.append(summary);
+    const summary=document.createElement('summary');summary.textContent='文字・吹き出しエフェクト（対象・オーラ）';card.append(summary);
     const targets=Array.isArray(scene.presentation?.textEffectTargets)?scene.presentation.textEffectTargets.slice(0,8):[];
     card.open=textEffectOpen.get(scene)??false;card.addEventListener('toggle',()=>{if(card.isConnected)textEffectOpen.set(scene,card.open);});
-    const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8;margin:4px 0';note.textContent='今は対象の登録と位置確認のみ。原文・背景・読者側の表示は変化しません。';card.append(note);
+    const note=document.createElement('p');note.style.cssText='font-size:12px;opacity:.8;margin:4px 0';note.textContent='対象を指定してオーラを設定します。原文と背景は変更しません。';card.append(note);
     const types=[['text','本文・セリフ全体'],['word','指定文字列'],['character','一文字'],['subtext','サブテキスト'],['bubbleText','吹き出し内の文字'],['bubbleFrame','吹き出しの枠'],['bubbleAll','吹き出し全体']];
     const list=document.createElement('select');list.setAttribute('aria-label','登録済みの対象');list.add(new Option('＋ 新しい対象','new'));targets.forEach((t,i)=>list.add(new Option(`${i+1}　${types.find(x=>x[0]===t.kind)?.[1]||t.kind}${t.query?'：'+t.query:''}`,String(i))));card.append(list);
     const field=desktopDetailSelect('干渉対象',types,'text',()=>sync());card.append(field);const select=field.querySelector('select');
     const makeField=(label,type)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const span=document.createElement('span');span.textContent=label;const inp=document.createElement('input');inp.type=type;wrap.append(span,inp);card.append(wrap);inp.addEventListener('keydown',e=>e.stopPropagation());return {wrap,inp};};
     const q=makeField('対象文字（完全一致）','text');q.inp.maxLength=200;
     const occ=makeField('何番目の一致箇所','number');occ.inp.min=1;occ.inp.max=999;occ.inp.step=1;occ.inp.value=1;
+    const auraBox=document.createElement('details');auraBox.open=true;auraBox.className='desktop-live-card';const auraTitle=document.createElement('summary');auraTitle.textContent='Aura｜オーラ設定';auraBox.append(auraTitle);card.append(auraBox);
+    const enabled=document.createElement('input');enabled.type='checkbox';const enabledLabel=document.createElement('label');enabledLabel.append(enabled,document.createTextNode(' オーラを有効にする'));auraBox.append(enabledLabel);
+    const auraFields=document.createElement('div');auraBox.append(auraFields);
+    const selectAura=(label,values,initial)=>{const f=desktopDetailSelect(label,values,initial,()=>{});auraFields.append(f);return f.querySelector('select');};
+    const presets=[['heal','回復・聖光'],['dark','禁忌・闇'],['fire','炎・怒り'],['ice','冷気・静寂'],['electric','電気・緊張'],['love','恋心・優しい光'],['poison','毒・侵食'],['pressure','威圧・重圧']];
+    const preset=selectAura('オーラの色・プリセット',presets,'heal');
+    const mode=selectAura('描画方式',[['outline','文字輪郭・発光'],['outer','外周'],['rise','上昇'],['pulse','脈動'],['radiate','放射'],['ink','侵食風']], 'outline');
+    const af=(label,type,value,min,max,step)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const span=document.createElement('span');span.textContent=label;const input=document.createElement('input');input.type=type;input.value=value;if(min!=null)input.min=min;if(max!=null)input.max=max;if(step!=null)input.step=step;input.addEventListener('keydown',e=>e.stopPropagation());wrap.append(span,input);auraFields.append(wrap);return input;};
+    const color=af('色','color','#83e7b4'),strength=af('強さ（%）','number',65,0,100,1),spread=af('広がり（px）','number',12,1,50,1),speed=af('動きの速さ（%）','number',100,1,300,1),delay=af('開始遅延（秒）','number',0,0,30,.1),duration=af('再生時間（秒・0で無制限）','number',0,0,120,.1);
+    const toggleAura=()=>{auraFields.hidden=!enabled.checked;};enabled.addEventListener('change',toggleAura);toggleAura();
+    preset.addEventListener('change',()=>{color.value=window.AhakoTextAura?.palettes[preset.value]||'#83e7b4';mode.value=({heal:'outline',dark:'ink',fire:'rise',ice:'outline',electric:'radiate',love:'pulse',poison:'ink',pressure:'outer'})[preset.value]||'outline';});
+    function loadAura(raw){const a=window.AhakoTextAura?.normalize(raw)||{enabled:false,preset:'heal',mode:'outline',color:'#83e7b4',strength:65,spread:12,speed:100,delay:0,duration:0};enabled.checked=a.enabled;preset.value=a.preset;mode.value=a.mode;color.value=a.color;strength.value=a.strength;spread.value=a.spread;speed.value=a.speed;delay.value=a.delay;duration.value=a.duration;toggleAura();}
     const status=document.createElement('p');status.setAttribute('role','status');status.style.cssText='font-size:12px;min-height:1em;margin:4px 0';
     function sync(){q.wrap.hidden=occ.wrap.hidden=!['word','character'].includes(select.value);}
-    function load(){const t=targets[Number(list.value)]||{kind:'text',query:'',occurrence:1};select.value=t.kind;q.inp.value=t.query||'';occ.inp.value=t.occurrence||1;sync();status.textContent='';}
+    function load(){const t=targets[Number(list.value)]||{kind:'text',query:'',occurrence:1};select.value=t.kind;q.inp.value=t.query||'';occ.inp.value=t.occurrence||1;loadAura(t.aura);sync();status.textContent='';}
     list.onchange=load;sync();
-    function spec(){return window.AhakoTextEffectCore?.normalize({kind:select.value,query:q.wrap.hidden?'':q.inp.value,occurrence:occ.inp.value});}
+    function spec(){const t=window.AhakoTextEffectCore?.normalize({kind:select.value,query:q.wrap.hidden?'':q.inp.value,occurrence:occ.inp.value});if(!t)return null;const a=window.AhakoTextAura?.normalize({enabled:enabled.checked,preset:preset.value,mode:mode.value,color:color.value,strength:strength.value,spread:spread.value,speed:speed.value,delay:delay.value,duration:duration.value});if(a)t.aura=a;return t;}
     function commit(next){textEffectGuideCleanup?.();captureUndo('文字エフェクト対象の変更を元に戻せます');scene.presentation||={};if(next.length)scene.presentation.textEffectTargets=next;else delete scene.presentation.textEffectTargets;textEffectOpen.set(scene,true);scheduleDraftSave(60);refreshLivePlayer({preserveSheet:true,preserveDesktopEditor:true});rerender();}
-    card.append(desktopAction('対象を保存',()=>{const s=spec();if(!s){status.textContent='対象文字を確認してください（一文字は一文字だけ）。';return;}const next=targets.slice();if(list.value==='new'){if(next.length>=8){status.textContent='対象は8件までです。';return;}next.push(s);}else next[Number(list.value)]=s;commit(next);}),desktopAction('登録対象を削除',()=>{if(list.value!=='new')commit(targets.filter((_,i)=>i!==Number(list.value)));}));
+    card.append(desktopAction('対象・オーラを保存して再生',()=>{const s=spec();if(!s){status.textContent='対象文字を確認してください（一文字は一文字だけ）。';return;}const next=targets.slice();if(list.value==='new'){if(next.length>=8){status.textContent='対象は8件までです。';return;}next.push(s);}else next[Number(list.value)]=s;commit(next);}),desktopAction('登録対象を削除',()=>{if(list.value!=='new')commit(targets.filter((_,i)=>i!==Number(list.value)));}));
     card.append(desktopAction('プレビューで対象を確認（5秒）',()=>{
       const s=spec();if(!s){status.textContent='対象文字を確認してください。';return;}
       textEffectGuideCleanup?.();const p=player;if(!p?.resolveTextEffectTarget){status.textContent='プレビューが利用できません。';return;}
