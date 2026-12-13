@@ -15152,7 +15152,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     const materialField=desktopDetailSelect('材質（受ける側の反応）',[['normal','通常'],['ice','氷'],['stone','石'],['metal','金属'],['rubber','ゴム'],['glass','ガラス'],['sand','砂'],['liquid','液体'],['smoke','煙']],'normal',()=>apply());card.append(materialField);const materialSelect=materialField.querySelector('select');
     const policyField=desktopDetailSelect('材質反応の優先',[['auto','材質に応じて自動反応'],['override','指定したImpactを優先'],['keep','現在の状態を維持']],'auto',()=>apply());card.append(policyField);const policySelect=policyField.querySelector('select');
     note('状態維持は被弾時の発光のみ。回復・復元は許可します。',policyField);
-    note('材質はこの対象が攻撃を受けた時に作用します。見た目は変更しません。語句・一文字は未対応。',card);
+    note('材質は被弾と風圧・重力場・引力・斥力・旋回・竜巻・乱流の移動量に作用します。指定Impact優先では倍率なし。転移・空間歪曲・伸縮は材質差なし。見た目は変更しません。語句・一文字は未対応。',card);
     const impactBox=document.createElement('details');impactBox.className='desktop-live-card';const impactTitle=document.createElement('summary');impactTitle.textContent='Impact｜被弾・衝撃・反応';impactBox.append(impactTitle);card.append(impactBox);
     const ie=document.createElement('input');ie.type='checkbox';ie.style.cssText='width:18px!important;height:18px!important;min-height:0!important;flex:none;margin:0';const il=document.createElement('label');il.style.cssText='display:flex;align-items:center;gap:8px;margin:7px 0;font-size:13px';il.append(ie,document.createTextNode('Impactを有効にする'));impactBox.append(il);
     note('①反応する対象を選ぶ → ②プリセットを選ぶ → ③Impactを試す。語句・一文字は発光・粒子のみです。変形・水没は本文・吹き出し全体に対応。',impactBox);

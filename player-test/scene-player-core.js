@@ -8804,7 +8804,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  // 8-C-6C-1: one authoritative retained material state per full target.
  function materialState(i){return ['freeze','crack'].includes(i?.mode)?'ice':i?.mode==='liquefy'&&i.end==='stay'?'liquid':'normal';}
  function replacesState(i,target){return !!i&&!(i.fieldEnd==='stay'&&['wind','gravityField','vortex'].includes(i.mode))&&!['attract','repel','tornado','turbulence','warp','spaceStretch','teleport','fieldRelease'].includes(i.mode)&&i.strength>0&&!['word','character'].includes(target?.kind)&&!(i.mode==='flash'&&i.motion==='none'&&i.end==='restore'&&i.positionMode==='follow');}
- g.AhakoTextImpact=Object.freeze({normalize:normalizeImpact,frames:impactFrames,motionFrames,materialState,replacesState,materialReaction,spatialFrames});
+ g.AhakoTextImpact=Object.freeze({normalize:normalizeImpact,frames:impactFrames,motionFrames,materialState,replacesState,materialReaction,spatialFrames,fieldMobility});
  // 8-C-6B-2: visual-only split, clipped duplicate halves; originals restored on every exit.
  function splitPolygons(w,h,angle,cx=w/2,cy=h/2){const a=angle*Math.PI/180,nx=-Math.sin(a),ny=Math.cos(a);const points=[[0,0],[w,0],[w,h],[0,h]];return [1,-1].map(sign=>{const out=[];const d=p=>sign*(nx*(p[0]-cx)+ny*(p[1]-cy));for(let j=0;j<4;j++){const p=points[j],q=points[(j+1)%4],dp=d(p),dq=d(q);if(dp>=0)out.push(p);if((dp<0)!==(dq<0)){const k=dp/(dp-dq);out.push([p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k]);}}return 'polygon('+out.map(p=>`${p[0]/w*100}% ${p[1]/h*100}%`).join(',')+')';});}
  // 8-C-6B-3: staged motion with bounded keyframes and explicit terminal state.
@@ -8947,6 +8947,17 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
   for(const item of old)cleanImpact(item);
  }
  // 8-C-6D-1: bounded target-local spatial trajectories; normalized viewport distance.
+ // 8-C-6D-7: artistic mobility, not a physical mass simulation. Geometric transforms remain material independent.
+ const materialFieldModes=['wind','gravityField','vortex','attract','repel','tornado','turbulence'];
+ function fieldMobility(mode,material,policy='auto'){
+  if(policy==='keep'&&mode!=='fieldRelease')return 0;
+  if(policy==='override'||!materialFieldModes.includes(mode))return 1;
+  const air=['wind','vortex','tornado','turbulence'].includes(mode);
+  const factors={normal:[1,1],ice:[.65,.8],stone:[.3,.55],metal:[.2,.45],rubber:[.85,.9],glass:[.55,.75],sand:[1.25,1.1],liquid:[1.1,1],smoke:[1.6,1.25]};
+  return (factors[material]||factors.normal)[air?0:1];
+ }
+ function fieldMaterial(s,f){const prior=[...s.held,...s.impacts].reverse().find(v=>v.f.article===f?.article&&['ice','liquid'].includes(v.material));return prior?.material||declaredMaterial(s.p,f);}
+ function materialFieldImpact(s,f,i){const k=fieldMobility(i.mode,fieldMaterial(s,f),declaredPolicy(s.p,f));return k===1?i:{...i,moveDistance:i.moveDistance*k,rotation:i.rotation*k};}
  function spatialFrames(i,base,initial=1,vector=null){
   const frames=[],a=i.moveAngle*Math.PI/180,d=base*i.moveDistance/100*i.strength/100*i.amplitude/100;
   for(let j=0;j<=60;j++){
@@ -8990,11 +9001,11 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
    const target=f.status==='ok'?f:prior?.f;if(!target||(i.mode!=='fieldRelease'&&declaredPolicy(s.p,target)==='keep'))continue;
    refreshGeometry(target);const b=target.bounds;if(!b||((i.mode!=='fieldRelease'||i.fieldScope==='radius')&&(b.x+b.width<=r.left||b.x>=r.right||b.y+b.height<=r.top||b.y>=r.bottom)))continue;
    if(i.fieldScope==='radius'&&Math.hypot((b.x+b.width/2-ox)*sx,(b.y+b.height/2-oy)*sy)>base*i.fieldRadius/100)continue;
-   seen.add(a);if(i.mode==='fieldRelease'){s.ledger.events.push({index:s.p.index,key:fieldKey(a),pin:null});const old=s.fieldPins.get(a);if(old){old.anim.cancel();s.fieldPins.delete(a);}for(const v of s.fields.filter(v=>v.article===a))v.anim.cancel();s.fields=s.fields.filter(v=>v.article!==a);continue;}const vector=i.mode==='teleport'?{x:(ox-origin.bounds.x-origin.bounds.width/2)*sx,y:(oy-origin.bounds.y-origin.bounds.height/2)*sy}:{x:(ox-b.x-b.width/2)*sx,y:(oy-b.y-b.height/2)*sy};const frames=spatialFrames({...i,end:i.fieldEnd==='stay'?'stay':'restore'},base,1,vector).map(({opacity,...k})=>k);
+   seen.add(a);if(i.mode==='fieldRelease'){s.ledger.events.push({index:s.p.index,key:fieldKey(a),pin:null});const old=s.fieldPins.get(a);if(old){old.anim.cancel();s.fieldPins.delete(a);}for(const v of s.fields.filter(v=>v.article===a))v.anim.cancel();s.fields=s.fields.filter(v=>v.article!==a);continue;}const vector=i.mode==='teleport'?{x:(ox-origin.bounds.x-origin.bounds.width/2)*sx,y:(oy-origin.bounds.y-origin.bounds.height/2)*sy}:{x:(ox-b.x-b.width/2)*sx,y:(oy-b.y-b.height/2)*sy};const frames=spatialFrames({...materialFieldImpact(s,target,i),end:i.fieldEnd==='stay'?'stay':'restore'},base,1,vector).map(({opacity,...k})=>k);
    try{const last=frames[frames.length-1],b0=a.getBoundingClientRect(),old=fieldRecords(s).get(fieldKey(a)),[dx,dy]=last.translate.split(' ').map(parseFloat),[kx,ky]=last.scale.split(' ').map(Number);const pin=i.fieldEnd==='stay'?{x:(b0.left+b0.width/2-r.left+dx/sx)/r.width,y:(b0.top+b0.height/2-r.top+dy/sy)/r.height,angle:(old?.angle||0)+parseFloat(last.rotate),sx:(old?.sx||1)*kx,sy:(old?.sy||1)*ky}:null;const duration=reduced?1:i.duration*1000;const anim=a.animate(reduced?[last,last]:frames,{duration,fill:'none',composite:'add'});s.fields.push({article:a,anim,pin,until:now+duration});}catch(_){}
   }
  }
- function dispatchImpact(s,e,f,now,reduced){if(e.i&&(e.i.fieldScope!=='single'||e.i.fieldEnd==='stay'||['attract','repel','tornado','turbulence','warp','spaceStretch','teleport','fieldRelease'].includes(e.i.mode))&&['wind','gravityField','vortex','attract','repel','tornado','turbulence','warp','spaceStretch','teleport','fieldRelease'].includes(e.i.mode))beginField(s,e,f,now,reduced);else beginImpact(s,e,f,now,reduced);}
+ function dispatchImpact(s,e,f,now,reduced){const i=e.i;if(i&&f?.status==='ok'&&materialFieldModes.includes(i.mode)&&i.fieldScope==='single'&&i.end==='restore'&&i.motion==='none'&&!['word','character'].includes(f.spec?.kind)&&(declaredPolicy(s.p,f)==='keep'||fieldMaterial(s,f)!=='normal'||[...s.held,...s.impacts].some(v=>v.f.article===f.article))){beginField(s,e,f,now,reduced);return;}if(e.i&&(e.i.fieldScope!=='single'||e.i.fieldEnd==='stay'||['attract','repel','tornado','turbulence','warp','spaceStretch','teleport','fieldRelease'].includes(e.i.mode))&&['wind','gravityField','vortex','attract','repel','tornado','turbulence','warp','spaceStretch','teleport','fieldRelease'].includes(e.i.mode))beginField(s,e,f,now,reduced);else beginImpact(s,e,f,now,reduced);}
  function beginImpact(s,e,f,now,reduced){const prior=[...s.held,...s.impacts].reverse().find(v=>v.f.element===f?.element&&['ice','liquid'].includes(v.material));const base=declaredMaterial(s.p,f);const oldIce=e.iceColor||(prior?.material==='ice'?prior.i.color:null)||(base==='ice'?'#88bfd8':null);const i=e.i?(e.materialResolved?e.i:materialReaction(e.i,prior?.i,e.c,base,declaredPolicy(s.p,f))):null;const thaw=declaredPolicy(s.p,f)!=='override'&&!!oldIce&&['burn','melt','evaporate','liquefy'].includes(i?.mode);if(!i||!i.strength||f?.status!=='ok')return;if(i.mode==='recover'){beginRecovery(s,i,f,now,reduced);return;}if(replacesState(i,f.spec)){retireTargetState(s,f);setSpace(s,f,i,e.sc?s.p.document.scenes.indexOf(e.sc):s.p.index);}syncSpace(s);refreshGeometry(f);const extended=!reduced&&(i.motion!=='none'||i.end!=='restore');const item={f,i,start:now,duration:reduced?Math.min(.35,i.duration):i.duration+(extended?i.moveHold+(i.motion==='none'?0:i.moveDuration):0),extended,anim:null,material:materialState(i),iceColor:oldIce,thaw};s.impacts.push(item);
  const partial=['word','character'].includes(f.spec?.kind);const el=f.spec?.kind==='bubbleFrame'?(f.element.querySelector(':scope > .sp-handdrawn-frame-svg')||null):f.element;
  if(partial||!el?.animate||(i.mode==='flash'&&!item.extended))return;if(i.mode==='shatter'){if(reduced){item.extended=i.end!=='restore';if(item.extended)item.splitAnims=[el.animate([{opacity:0},{opacity:0}],{duration:item.duration*1000,fill:'both'})];}else makeShatter(s,item,el);return;}if(reduced){if(['melt','liquefy','evaporate','wind','gravityField','vortex','attract','repel','tornado','turbulence','warp','spaceStretch','teleport','fieldRelease'].includes(i.mode)&&i.end!=='restore'){item.extended=true;item.splitAnims=[el.animate([{opacity:1},{opacity:i.end==='stay'?1:0}],{duration:item.duration*1000,fill:'both'})];}return;}
@@ -9016,7 +9027,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  }
  if(['wind','gravityField','vortex','attract','repel','tornado','turbulence','warp','spaceStretch','teleport','fieldRelease'].includes(i.mode)){
   const stage=s.canvas.parentElement,base=Math.min(stage.clientWidth,stage.clientHeight);
-  try{item.splitAnims=[el.animate(spatialFrames(i,base,Number(getComputedStyle(el).opacity)),{duration:item.duration*1000,fill:i.end==='restore'?'none':'both'})];}catch(_){}return;
+  try{item.splitAnims=[el.animate(spatialFrames({...i,moveDistance:i.moveDistance*fieldMobility(i.mode,prior?.material||declaredMaterial(s.p,f),declaredPolicy(s.p,f)),rotation:i.rotation*fieldMobility(i.mode,prior?.material||declaredMaterial(s.p,f),declaredPolicy(s.p,f))},base,Number(getComputedStyle(el).opacity)),{duration:item.duration*1000,fill:i.end==='restore'?'none':'both'})];}catch(_){}return;
  }
  if(['float','flow','sink'].includes(i.mode)){
   const b=el.getBoundingClientRect(),fbox=f.bounds;if(!b.height||!b.width)return;
