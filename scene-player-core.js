@@ -9025,7 +9025,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  function normalize(c){if(!c?.enabled)return null;return {enabled:true,mode:modes.includes(c.mode)?c.mode:'release',form:['orb','slash','strike','beam','lightning','stream','ring','instant','text'].includes(c.form)?c.form:'orb',label:typeof c.label==='string'?c.label.slice(0,24):'',color:/^#[0-9a-f]{6}$/i.test(c.color||'')?c.color:'#83e7b4',strength:n(c.strength,65,0,100),size:n(c.size,12,1,80),angle:n(c.angle,0,-180,180),distance:n(c.distance,35,0,100),charge:n(c.charge,.2,0,5),duration:n(c.duration,.6,.1,10),delay:n(c.delay,0,0,30),destination:normalizeDestination(c.destination)};}
  g.AhakoTextCast=Object.freeze({normalize});
  // 8-C-6A-4: non-destructive impact, bound to the actual Cast arrival.
- function normalizeImpact(v){if(!v?.enabled)return null;return {enabled:true,trigger:v.trigger==='arrival'?'arrival':'self',mode:['shake','elastic','flash','recoil','compress','stretch','split','burn','float','flow','sink','freeze','crack','erode','absorb','recover','shatter','melt','liquefy','evaporate'].includes(v.mode)?v.mode:'shake',strength:n(v.strength,65,0,100),duration:n(v.duration,.45,.1,5),delay:n(v.delay,0,0,30),color:/^#[0-9a-f]{6}$/i.test(v.color||'')?v.color:'#83e7b4',axis:['legacy','horizontal','vertical','both'].includes(v.axis)?v.axis:'legacy',cycles:Math.round(n(v.cycles,0,0,12)),amplitude:n(v.amplitude,100,0,250),glow:n(v.glow,100,0,100),cutAngle:n(v.cutAngle,-30,-180,180),cutHold:n(v.cutHold,.15,0,0.8),motion:v.mode==='recover'?'none':['none','fly','fall','tumble','bounce'].includes(v.motion)?v.motion:'none',end:v.mode==='recover'?'restore':['restore','stay','fade','hide'].includes(v.end)?v.end:'restore',moveAngle:n(v.moveAngle,0,-180,180),moveDistance:n(v.moveDistance,35,0,200),moveSpeed:n(v.moveSpeed,100,1,500),moveEase:n(v.moveEase,0,-100,100),gravity:n(v.gravity,100,0,300),rotation:n(v.rotation,0,-1080,1080),bounces:Math.round(n(v.bounces,2,0,10)),bounceStrength:n(v.bounceStrength,50,0,100),moveHold:n(v.moveHold,0,0,10),moveDuration:n(v.moveDuration,.8,.1,10),piece:['both','a','b'].includes(v.piece)?v.piece:'both',pieceDirection:v.pieceDirection==='opposite'?'opposite':'same',positionMode:['fixed','untilRecovery'].includes(v.positionMode)?v.positionMode:'follow'};}
+ function normalizeImpact(v){if(!v?.enabled)return null;return {enabled:true,trigger:v.trigger==='arrival'?'arrival':'self',mode:['shake','elastic','flash','recoil','compress','stretch','split','burn','float','flow','sink','freeze','crack','erode','absorb','recover','shatter','melt','liquefy','evaporate','wind','gravityField','vortex'].includes(v.mode)?v.mode:'shake',strength:n(v.strength,65,0,100),duration:n(v.duration,.45,.1,5),delay:n(v.delay,0,0,30),color:/^#[0-9a-f]{6}$/i.test(v.color||'')?v.color:'#83e7b4',axis:['legacy','horizontal','vertical','both'].includes(v.axis)?v.axis:'legacy',cycles:Math.round(n(v.cycles,0,0,12)),amplitude:n(v.amplitude,100,0,250),glow:n(v.glow,100,0,100),cutAngle:n(v.cutAngle,-30,-180,180),cutHold:n(v.cutHold,.15,0,0.8),motion:v.mode==='recover'?'none':['none','fly','fall','tumble','bounce'].includes(v.motion)?v.motion:'none',end:v.mode==='recover'?'restore':['restore','stay','fade','hide'].includes(v.end)?v.end:'restore',moveAngle:n(v.moveAngle,0,-180,180),moveDistance:n(v.moveDistance,35,0,200),moveSpeed:n(v.moveSpeed,100,1,500),moveEase:n(v.moveEase,0,-100,100),gravity:n(v.gravity,100,0,300),rotation:n(v.rotation,0,-1080,1080),bounces:Math.round(n(v.bounces,2,0,10)),bounceStrength:n(v.bounceStrength,50,0,100),moveHold:n(v.moveHold,0,0,10),moveDuration:n(v.moveDuration,.8,.1,10),piece:['both','a','b'].includes(v.piece)?v.piece:'both',pieceDirection:v.pieceDirection==='opposite'?'opposite':'same',positionMode:['fixed','untilRecovery'].includes(v.positionMode)?v.positionMode:'follow'};}
  // 8-C-6B-1: reusable damped deformation, without modifying original DOM layout.
  function impactFrames(i,bounds){
  const k=i.strength/100, px=Math.min(28,Math.max(5,bounds.height*.22))*k;
@@ -9039,7 +9039,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
  // 8-C-6C-1: one authoritative retained material state per full target.
  function materialState(i){return ['freeze','crack'].includes(i?.mode)?'ice':i?.mode==='liquefy'&&i.end==='stay'?'liquid':'normal';}
  function replacesState(i,target){return !!i&&i.strength>0&&!['word','character'].includes(target?.kind)&&!(i.mode==='flash'&&i.motion==='none'&&i.end==='restore'&&i.positionMode==='follow');}
- g.AhakoTextImpact=Object.freeze({normalize:normalizeImpact,frames:impactFrames,motionFrames,materialState,replacesState,materialReaction});
+ g.AhakoTextImpact=Object.freeze({normalize:normalizeImpact,frames:impactFrames,motionFrames,materialState,replacesState,materialReaction,spatialFrames});
  // 8-C-6B-2: visual-only split, clipped duplicate halves; originals restored on every exit.
  function splitPolygons(w,h,angle,cx=w/2,cy=h/2){const a=angle*Math.PI/180,nx=-Math.sin(a),ny=Math.cos(a);const points=[[0,0],[w,0],[w,h],[0,h]];return [1,-1].map(sign=>{const out=[];const d=p=>sign*(nx*(p[0]-cx)+ny*(p[1]-cy));for(let j=0;j<4;j++){const p=points[j],q=points[(j+1)%4],dp=d(p),dq=d(q);if(dp>=0)out.push(p);if((dp<0)!==(dq<0)){const k=dp/(dp-dq);out.push([p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k]);}}return 'polygon('+out.map(p=>`${p[0]/w*100}% ${p[1]/h*100}%`).join(',')+')';});}
  // 8-C-6B-3: staged motion with bounded keyframes and explicit terminal state.
@@ -9181,9 +9181,22 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
   s.held=s.held.filter(v=>!old.includes(v));s.impacts=s.impacts.filter(v=>!old.includes(v));
   for(const item of old)cleanImpact(item);
  }
+ // 8-C-6D-1: bounded target-local spatial trajectories; normalized viewport distance.
+ function spatialFrames(i,base,initial=1){
+  const frames=[],a=i.moveAngle*Math.PI/180,d=base*i.moveDistance/100*i.strength/100*i.amplitude/100;
+  for(let j=0;j<=60;j++){
+   const t=j/60,back=i.end==='restore'&&t>.8?(1-t)/.2:1,u=Math.min(1,t/(i.end==='restore'?.8:1)),q=u*back;
+   const wave=Math.sin(u*2*Math.PI*(i.cycles||2))*Math.sin(Math.PI*u)*back;
+   let x=0,y=0,r=0,sx=1,sy=1;
+   if(i.mode==='wind'){x=d*(Math.cos(a)*q-Math.sin(a)*wave*.12);y=d*(Math.sin(a)*q+Math.cos(a)*wave*.12);r=i.rotation*q+wave*8*i.strength/100;}
+   if(i.mode==='gravityField'){x=Math.cos(a)*d*u*u*back;y=Math.sin(a)*d*u*u*back;sy=Math.max(.2,1-q*.35*i.strength/100);sx=1+q*.12*i.strength/100;}
+   if(i.mode==='vortex'){const turn=a+u*2*Math.PI*(i.cycles||1);x=d*Math.cos(turn)*q;y=d*Math.sin(turn)*q;r=i.rotation*q;}
+   frames.push({offset:t,translate:`${x}px ${y}px`,rotate:`${r}deg`,scale:`${sx} ${sy}`,opacity:i.end==='fade'?initial*(1-t):i.end==='hide'&&j===60?0:initial});
+  }return frames;
+ }
  function beginImpact(s,e,f,now,reduced){const prior=[...s.held,...s.impacts].reverse().find(v=>v.f.element===f?.element&&['ice','liquid'].includes(v.material));const base=declaredMaterial(s.p,f);const oldIce=e.iceColor||(prior?.material==='ice'?prior.i.color:null)||(base==='ice'?'#88bfd8':null);const i=e.i?(e.materialResolved?e.i:materialReaction(e.i,prior?.i,e.c,base,declaredPolicy(s.p,f))):null;const thaw=declaredPolicy(s.p,f)!=='override'&&!!oldIce&&['burn','melt','evaporate','liquefy'].includes(i?.mode);if(!i||!i.strength||f?.status!=='ok')return;if(i.mode==='recover'){beginRecovery(s,i,f,now,reduced);return;}if(replacesState(i,f.spec)){retireTargetState(s,f);setSpace(s,f,i,e.sc?s.p.document.scenes.indexOf(e.sc):s.p.index);}syncSpace(s);refreshGeometry(f);const extended=!reduced&&(i.motion!=='none'||i.end!=='restore');const item={f,i,start:now,duration:reduced?Math.min(.35,i.duration):i.duration+(extended?i.moveHold+(i.motion==='none'?0:i.moveDuration):0),extended,anim:null,material:materialState(i),iceColor:oldIce,thaw};s.impacts.push(item);
  const partial=['word','character'].includes(f.spec?.kind);const el=f.spec?.kind==='bubbleFrame'?(f.element.querySelector(':scope > .sp-handdrawn-frame-svg')||null):f.element;
- if(partial||!el?.animate||(i.mode==='flash'&&!item.extended))return;if(i.mode==='shatter'){if(reduced){item.extended=i.end!=='restore';if(item.extended)item.splitAnims=[el.animate([{opacity:0},{opacity:0}],{duration:item.duration*1000,fill:'both'})];}else makeShatter(s,item,el);return;}if(reduced){if(['melt','liquefy','evaporate'].includes(i.mode)&&i.end!=='restore'){item.extended=true;item.splitAnims=[el.animate([{opacity:1},{opacity:i.end==='stay'?1:0}],{duration:item.duration*1000,fill:'both'})];}return;}
+ if(partial||!el?.animate||(i.mode==='flash'&&!item.extended))return;if(i.mode==='shatter'){if(reduced){item.extended=i.end!=='restore';if(item.extended)item.splitAnims=[el.animate([{opacity:0},{opacity:0}],{duration:item.duration*1000,fill:'both'})];}else makeShatter(s,item,el);return;}if(reduced){if(['melt','liquefy','evaporate','wind','gravityField','vortex'].includes(i.mode)&&i.end!=='restore'){item.extended=true;item.splitAnims=[el.animate([{opacity:1},{opacity:i.end==='stay'?1:0}],{duration:item.duration*1000,fill:'both'})];}return;}
  // 8-C-6B-4: burn the visible target, not the background; original DOM is retained.
  // 8-C-6B-5: target-relative water reactions; no background water layer.
  // 8-C-6C-3: target-local phase changes. No source text is mutated.
@@ -9199,6 +9212,10 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
    else frames.push({offset:t,transformOrigin:`${cx}px ${cy}px`,scale:`${1+q*.22} ${1+q*.18}`,translate:`0px ${-dist*q}px`,filter:`blur(${q*4}px)`,opacity:opacity*(1-q)});
   }
   try{item.splitAnims=[el.animate(frames,{duration:item.duration*1000,fill:i.end==='restore'?'none':'both'})];}catch(_){}return;
+ }
+ if(['wind','gravityField','vortex'].includes(i.mode)){
+  const stage=s.canvas.parentElement,base=Math.min(stage.clientWidth,stage.clientHeight);
+  try{item.splitAnims=[el.animate(spatialFrames(i,base,Number(getComputedStyle(el).opacity)),{duration:item.duration*1000,fill:i.end==='restore'?'none':'both'})];}catch(_){}return;
  }
  if(['float','flow','sink'].includes(i.mode)){
   const b=el.getBoundingClientRect(),fbox=f.bounds;if(!b.height||!b.width)return;
