@@ -15301,6 +15301,7 @@ function startInlineTextEdit(field='text',targetEl=null){
     card.append(desktopDetailSelect('炎の形状',[['ground','地面から燃え上がる'],['pillar','火柱'],['screen','画面全体の炎'],['campfire','焚き火・単体炎'],['scatter','点在炎・延焼'],['floating','浮遊炎'],['aura','オーラ炎'],['jet','噴出炎']],item.mode||'ground',v=>change(p=>{const d=defaults(v);Object.assign(p.environment,{mode:v,width:d.width,height:d.height,fireRoot:d.fireRoot,...(['floating','aura'].includes(v)?{y:50}:{})});})));
     card.append(desktopDetailSelect('炎の色',[['orange','通常の炎'],['blue','青い炎'],['violet','紫の炎'],['dark','闇の炎']],item.tone||'orange',v=>change(p=>{p.environment.tone=v;})));}
     const field=(parent,key,label,def,min,max,step=1)=>{const wrap=document.createElement('label');wrap.className='desktop-text-detail-field';const cap=document.createElement('span');cap.textContent=label;const input=document.createElement('input');input.type='number';input.min=min;input.max=max;input.step=step;input.value=item[key]??def;input.onchange=()=>{if(input.value!==''&&Number.isFinite(Number(input.value)))change(p=>{p.environment[key]=Math.max(min,Math.min(max,Number(input.value)));});};wrap.append(cap,input);parent.append(wrap);};
+    card.append(desktopDetailSelect('描画スタイル',[['classic','従来'],['ink','インク・輪郭'],['neon','ネオン・発光'],['soft','ソフト・霞']],item.style||'classic',v=>change(p=>{if(v==='classic')delete p.environment.style;else p.environment.style=v;})));
     const scatter=!water&&item.mode==='scatter',pointFire=scatter||(!water&&item.mode==='campfire');
     const centeredFire=!water&&['floating','aura'].includes(item.mode);
     if(!water&&!centeredFire)card.append(desktopDetailSelect('炎の下端',[['flat','フラット（接地）'],['soft','ぼかし'],['wavy','揺らぎ'],['taper','中心へ収束']],item.fireRoot||(item.mode==='jet'?'taper':'flat'),v=>change(p=>{p.environment.fireRoot=v;})));
@@ -15388,6 +15389,7 @@ function startInlineTextEdit(field='text',targetEl=null){
       if(selected.image?.src)group.append(desktopAction('粒子画像を外す',()=>change(()=>delete selected.image)));
       group.append(desktopDetailSelect('粒子の回転',[['on','ランダム回転'],['off','回転なし']],selected.rotation===false?'off':'on',v=>change(()=>{selected.rotation=v==='on';})));
     }
+    group=basic;if(lightning||selected.kind!=='custom')group.append(desktopDetailSelect('描画スタイル',[['classic','従来'],['ink','インク・輪郭'],['neon','ネオン・発光'],['soft','ソフト・霞']],selected.style||'classic',v=>change(()=>{if(v==='classic')delete selected.style;else selected.style=v;})));
     group=basic;if(!lightning)field('密度（個）',selected.count??38,1,260,1,v=>change(()=>{selected.count=v;}));
     group=basic;if(!lightning)field('大きさ（%）',selected.size??100,20,300,1,v=>change(()=>{selected.size=v;}));
     group=basic;field('透明度（%）',selected.opacity??55,0,100,1,v=>change(()=>{selected.opacity=v;}));
