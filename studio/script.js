@@ -16890,6 +16890,16 @@ function openDesktopAudioDetail(){
       const target=Math.max(0,Math.min(1,Number(value)||0));
       try{
         player.unlockAudio?.(true);
+        if (player._iosStableMediaBank) {
+          if (kind === 'se') {
+            player._iosAudioBank?.forEach(entry => {
+              if (entry.channel === 'oneshot' && entry.active) player._setIOSBankEntryVolume(entry,target);
+            });
+          } else if (player._iosPersistentEntry?.[kind]?.active) {
+            player._volumePersistentChannel(kind,{volume:target,fade:0});
+            return;
+          }
+        }
         if(kind==='bgm' || kind==='ambient'){
           const audio=player.audioEls?.[kind];
           if(audio){

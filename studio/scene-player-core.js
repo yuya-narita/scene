@@ -888,7 +888,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _ensureIOSBankGain(entry) {
-      if (!entry?.audio || !(entry.channel === 'bgm' || entry.channel === 'ambient')) return null;
+      if (!entry?.audio) return null;
       if (!this._isCorsWebAudioAsset(entry.src)) return null;
       if (entry.gainNode) return entry.gainNode;
       const ctx = this._ensureAudioContext();
@@ -918,15 +918,15 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const specs = this._collectIOSMediaBankSpecs();
       specs.forEach((spec) => {
         const audio = this._createAudioElement(`ios-bank-${spec.channel}-${this._iosAudioBank.size + 1}`);
-        // Never route this bank through createMediaElementSource on iOS. The
-        // native media path is the only path that device tracing proved audible.
+        // Bank-owned elements keep one source for their lifetime. Only the bank
+        // attaches their gain, including for short SEs.
         audio.__spNativeOnly = true;
         audio.__spTransportSrc = spec.src;
         audio.__spLoadedSrc = spec.src;
         // Stable A-Hako BGM/Ambient may use a GainNode for real fades on iPhone,
         // where HTMLMediaElement.volume can be volume-locked. The source never
         // changes after this point, avoiding the old WebKit src-swap silence bug.
-        if ((spec.channel === 'bgm' || spec.channel === 'ambient') && this._isCorsWebAudioAsset(spec.src)) {
+        if (this._isCorsWebAudioAsset(spec.src)) {
           try { audio.crossOrigin = 'anonymous'; } catch (_) {}
         } else {
           try { audio.crossOrigin = null; } catch (_) {}
@@ -1137,7 +1137,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if (!entry?.audio) return false;
       const audio = entry.audio;
       const startAt = Math.max(0, asNumber(options.startAt, 0));
-      const target = this.muted ? 0 : clamp(asNumber(options.target, 1), 0, 1);
+      const target = clamp(asNumber(options.target, 1), 0, 1);
       const fadeIn = Math.max(0, asNumber(options.fadeIn, 0));
       const seek = options.seek !== false && startAt > 0.001;
       this._audioDiagLog('AM1:CUE', entry, {startAt,target,fadeIn,seek});
@@ -1147,6 +1147,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       entry.__spActivationToken = (entry.__spActivationToken || 0) + 1;
       const token = entry.__spActivationToken;
       const cueStartedAt = performance.now();
+      entry.__spGainFadeToken = (entry.__spGainFadeToken || 0) + 1;
 
       // One Scene cue is the only conductor. No START-prime, no silent playback,
       // no 0->0 seek. Configure the audible gate BEFORE play() so the actual
@@ -1231,7 +1232,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if (!entry?.audio) return false;
       if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
       const startAt = Math.max(0, asNumber(command.startAt, 0));
-      const target = this.muted ? 0 : clamp(asNumber(command.volume, 1), 0, 1);
+      const target = clamp(asNumber(command.volume, 1), 0, 1);
       const fadeIn = Math.max(0, asNumber(command.fadeIn, 0));
       this._activateIOSBankEntry(entry, {
         startAt,
@@ -1258,7 +1259,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const sameSrc = this.audioState[channel]?.src === command.src;
       const shouldSeek = forceSeek || !sameSrc || (!reconstruct && command.restart === true);
       const startAt = Math.max(0, asNumber(command.startAt, 0));
-      const target = this.muted ? 0 : clamp(asNumber(command.volume, 1), 0, 1);
+      const target = clamp(asNumber(command.volume, 1), 0, 1);
       const fadeIn = reconstruct ? 0 : Math.max(0, asNumber(command.fadeIn, 0));
       if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
       entry.active = true;
@@ -2015,7 +2016,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if (this._iosStableMediaBank) {
         const entry = this._iosPersistentEntry?.[channel];
         if (!entry || !this.audioState[channel]) return;
-        const target = this.muted ? 0 : clamp(asNumber(command.volume, this.audioState[channel].volume), 0, 1);
+        const target = clamp(asNumber(command.volume, this.audioState[channel].volume), 0, 1);
         this.audioState[channel].volume = target; entry.targetVolume = target;
         this._setIOSBankEntryVolume(entry, target, Math.max(0, asNumber(command.fade, 0)));
         emit(this.host, 'sceneplayer:audiovolume', { channel, volume: target, transport:'ios-live-media-bank' });
@@ -6961,7 +6962,7 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
           const active=normal.filter(r=>r.start<=a&&r.end>=b);
           const visualTcy=mergedTcy.find(r=>r.start<=a&&r.end>=b);
           const segmentText=source.slice(a,b);
-          const _iosTextDefaultSegment=this._isIOSPresentationGuard()&&this._isTextDefaultEmojiCapable(segmentText);
+          const _iosTextDefaultSegment=!visualTcy&&this._isIOSPresentationGuard()&&this._isTextDefaultEmojiCapable(segmentText);
           if(_iosTextDefaultSegment){span.classList.add('sp-ios-text-default');if(segmentText==='\u2708')span.classList.add('sp-ios-text-default-airplane');}
           // Rich Text Player v0.18: list markers live in canonical Scene text.
           // Never synthesize a bullet from semantic ranges; that can decorate an
@@ -6985,7 +6986,18 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
           // 3+ glyphs use a one-cell anchor with a centered horizontal child.
           // This keeps the vertical line position/height unchanged while letting
           // 2020 / NASA occupy about 1.8 glyph widths instead of being crushed.
-          if(visualTcy){
+          if (visualTcy && this._isIOSWebKit() && scene?.presentation?.text?.writingMode === 'vertical-rl') {
+            const run = document.createElement('span');
+            run.textContent = segmentText;
+            span.replaceChildren(run);
+            span.removeAttribute('data-sp-text-orientation');
+            span.style.setProperty('text-combine-upright','none','important');
+            span.style.setProperty('-webkit-text-combine','none','important');
+            span.style.cssText += ';display:inline-block;position:relative;width:1em;height:1em;vertical-align:middle;';
+            run.style.cssText = 'position:absolute;left:50%;top:50%;writing-mode:horizontal-tb;white-space:pre;line-height:1;letter-spacing:normal;transform:translate(-50%,-50%);';
+            const length = Array.from(segmentText).length;
+            if (length > 2) run.style.transform += ' scaleX(' + Math.min(1, 2.6 / length) + ')';
+          } else if(visualTcy){
             const glyphs=Array.from(segmentText).length;
             span.style.whiteSpace='nowrap';
             if(glyphs<=2){
