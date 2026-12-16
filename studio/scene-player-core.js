@@ -6993,7 +6993,9 @@ function paintParticleLife(ctx,p,s,sprite,now,dt){
             span.removeAttribute('data-sp-text-orientation');
             span.style.setProperty('text-combine-upright','none','important');
             span.style.setProperty('-webkit-text-combine','none','important');
-            span.style.cssText += ';display:inline-block;position:relative;width:1em;height:1em;vertical-align:middle;';
+            // The synthesized central baseline aligns this empty vertical cell with CJK text.
+            // 'middle' adds half the parent x-height toward the right in vertical-rl.
+            span.style.cssText += ';display:inline-block;position:relative;width:1em;height:1em;vertical-align:baseline;';
             run.style.cssText = 'position:absolute;left:50%;top:50%;writing-mode:horizontal-tb;white-space:pre;line-height:1;letter-spacing:normal;transform:translate(-50%,-50%);';
             const length = Array.from(segmentText).length;
             if (length > 2) run.style.transform += ' scaleX(' + Math.min(1, 2.6 / length) + ')';
