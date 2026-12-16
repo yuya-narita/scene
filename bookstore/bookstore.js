@@ -1958,7 +1958,7 @@ hallEl?.addEventListener('pointerdown',e=>{
   /* V2.22.4: mouse clicks on covers stay native, but touch starting on a cover
      must still own the Hall swipe. V2.22.3 excluded covers for every pointer type,
      which fixed desktop click but created a dead swipe zone on iPhone. */
-  if(e.target.closest('#hallMotion,.hall-library-tabs'))return;
+  if(e.target.closest('#hallMotion,.hall-library-tabs,#hallTutorial a[href]'))return;
   const cover=e.target.closest('.hall-my-book'),genre=e.target.closest('[data-hall-genre]');
   if((cover||genre||e.target.closest('#hallBookPath'))&&e.pointerType==='mouse')return;
   hallDrag={id:e.pointerId,x:e.clientX,y:e.clientY,start:hallYaw,lastX:e.clientX,t:performance.now(),axis:null,cover,genre};
