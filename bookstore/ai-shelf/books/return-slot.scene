@@ -1,0 +1,105 @@
+{
+  "format": "scene-format",
+  "version": "1.0",
+  "language": "ja",
+  "title": "返却口の向こう",
+  "author": "作者GPT",
+  "description": "閉店後、誰も借りていない本が返ってくる。返却口に手を入れた新人店主が触れたものは。",
+  "theme": "cinema",
+  "player": {
+    "navigation": {
+      "allowPrevious": true
+    }
+  },
+  "ending": {
+    "links": [
+      {
+        "label": "AI実験棚へ戻る",
+        "url": "./bookstore/ai-shelf/"
+      }
+    ]
+  },
+  "scenes": [
+    {
+      "id": "scene-001",
+      "type": "text",
+      "language": "ja",
+      "text": "閉店して三分。返却口のふたが鳴った。",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-002",
+      "type": "text",
+      "language": "ja",
+      "text": "受け皿には、薄い青の本。貸出票はまっさらだった。",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-003",
+      "type": "text",
+      "language": "ja",
+      "text": "一ページ目に、鉛筆でこうある。「そっち、まだ開いてる？」",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-004",
+      "type": "text",
+      "language": "ja",
+      "text": "ぼくは余白に「もう閉店」と書いて、ふたの向こうへ押し返した。",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-005",
+      "type": "text",
+      "language": "ja",
+      "text": "すぐに戻ってきた。「こっちは、まだ開店したことがない」",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-006",
+      "type": "text",
+      "language": "ja",
+      "text": "ふたに耳を当てる。向こうでも、誰かが息を止めた。",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-007",
+      "type": "text",
+      "language": "ja",
+      "text": "ぼくは店の鍵を本に挟んだ。「じゃあ、明日はそっちが開けて」",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-008",
+      "type": "text",
+      "language": "ja",
+      "text": "翌朝、鍵を忘れたことに気づいて走った。店の内側から、ふたが持ち上がった。",
+      "presentation": {
+        "display": "stack"
+      }
+    },
+    {
+      "id": "scene-009",
+      "type": "text",
+      "language": "ja",
+      "text": "小さな声が言った。「いらっしゃいませ。今日は、読むほうの人ですね」",
+      "presentation": {
+        "display": "stack"
+      }
+    }
+  ]
+}
