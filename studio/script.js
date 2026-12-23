@@ -7717,6 +7717,7 @@ async function makeStoreZip(entries,onProgress=null){
 
   function openPublishDialog(){
     if(!workingDocument?.scenes?.length)return;
+    hideOwnerKeyRecoveryAction();
     const status=currentPublishStatus();
     syncPublishCopyForStatus();
 
@@ -7815,8 +7816,93 @@ async function makeStoreZip(entries,onProgress=null){
     box.hidden=false;
   }
 
+  // Reuse the author's existing recovery endpoint, but never import its
+  // returned public Scene (which may be a paid preview). Only adopt the key.
+  let ownerKeyRecoveryInProgress=false;
+  function hideOwnerKeyRecoveryAction(){
+    const box=$('#publishStateError [data-owner-key-recovery]');
+    if(box)box.hidden=true;
+  }
+  async function recoverCurrentMasterOwnerKey(){
+    const doc=workingDocument,ident=doc?.studio?.identity;
+    const workId=String(ident?.workId||''),previousKey=ident?.ownerKey;
+    const token=authorSessionToken,authorId=signedInAuthor?.authorId;
+    if(!token||!authorId)throw Object.assign(new Error('作者としてログインしてください。'),{code:'AUTHOR_LOGIN_REQUIRED'});
+    if(!/^[A-Za-z0-9_-]{12,80}$/.test(workId))throw new Error('作品IDを確認できません。');
+    const stillCurrent=()=>workingDocument===doc&&doc.studio?.identity===ident&&ident.workId===workId&&ident.ownerKey===previousKey&&authorSessionToken===token&&signedInAuthor?.authorId===authorId;
+    const cancelled=()=>Object.assign(new Error('編集中の作品または作者が変更されました。再度お試しください。'),{code:'OWNER_RECOVERY_CONTEXT_CHANGED'});
+    if(!await appConfirm(uiLanguage==='ja'
+      ? 'ログイン中の作者として、この作品の所有者キーだけを復旧します。編集中の本文・素材・作品ID・revisionは変更しません。公開も自動では行いません。続けますか？'
+      : 'Recover only this work’s owner key as the signed-in author? Your text, assets, work ID and revision will stay unchanged. Nothing will be published automatically.',
+      {confirmLabel:uiLanguage==='ja'?'キーを復旧':'Recover key'}))return null;
+    if(!stillCurrent())throw cancelled();
+    const response=await fetchWithTimeout(
+      `${SCENE_STUDIO_API_BASE}/author/works/${encodeURIComponent(workId)}/recover-master`,
+      {method:'POST',headers:authorAuthHeaders({'Accept':'application/json'}),cache:'no-store'},20000);
+    const payload=await response.json().catch(()=>null);
+    if(!response.ok||!payload?.ok){
+      throw Object.assign(new Error(payload?.error||(uiLanguage==='ja'?'所有者キーを復旧できませんでした。':'Owner key recovery failed.')),{code:payload?.code||'OWNER_RECOVERY_FAILED'});
+    }
+    const recovered=payload.scene?.studio?.identity;
+    if(payload.workId!==workId||recovered?.workId!==workId||
+      !/^[A-Za-z0-9_-]{32,128}$/.test(String(recovered?.ownerKey||''))){
+      throw new Error(uiLanguage==='ja'?'復旧データの作品IDまたはキーが不正です。':'Invalid recovered work ID or key.');
+    }
+    if(!stillCurrent())throw cancelled();
+    // Intentionally keep the LOCAL revision. Existing revision-conflict
+    // protection and the explicit older-version restore flow still apply.
+    ident.ownerKey=recovered.ownerKey;
+    const snapshot=latestPublishedMasterDocument?.studio?.identity;
+    if(snapshot?.workId===workId)snapshot.ownerKey=ident.ownerKey;
+    const saved=await saveDraftNow({force:true});
+    return {saved};
+  }
+  function showOwnerKeyRecoveryAction(){
+    const state=$('#publishStateError');
+    if(!state)return;
+    let box=state.querySelector('[data-owner-key-recovery]');
+    if(!box){
+      box=document.createElement('div');box.dataset.ownerKeyRecovery='1';
+      box.style.marginTop='14px';
+      const button=document.createElement('button');
+      button.type='button';button.className='publish-secondary';
+      button.style.width='100%';button.style.minHeight='50px';
+      button.addEventListener('click',async()=>{
+        if(ownerKeyRecoveryInProgress)return;
+        ownerKeyRecoveryInProgress=true;
+        const retry=$('#publishRetryButton'),message=state.querySelector('p');
+        const work=workingDocument;
+        button.disabled=true;if(retry)retry.disabled=true;
+        try{
+          const result=await recoverCurrentMasterOwnerKey();
+          if(!result||workingDocument!==work)return;
+          box.hidden=true;
+          if(message)message.textContent=result.saved
+            ? (uiLanguage==='ja'?'所有者キーを復旧しました。「もう一度試す」で公開してください。':'Owner key recovered. Select Retry to publish.')
+            : (uiLanguage==='ja'?'キーは復旧しましたが、下書き保存に失敗しました。Master .sceneを書き出してから公開を試してください。':'Key recovered, but draft saving failed. Export the Master .scene before trying to publish.');
+        }catch(error){
+          if(workingDocument!==work)return;
+          if(error?.code==='AUTHOR_LOGIN_REQUIRED'||error?.code==='AUTHOR_SESSION_EXPIRED'){
+            saveAuthorSession('',null);
+            if(message)message.textContent=uiLanguage==='ja'?'作者として再ログインしてください。':'Sign in again as the author.';
+            setTimeout(openAuthorAuthDialog,0);
+          }else if(message)message.textContent=String(error?.message||'Owner key recovery failed');
+        }finally{
+          ownerKeyRecoveryInProgress=false;
+          button.disabled=false;if(retry)retry.disabled=false;
+        }
+      });
+      box.appendChild(button);
+      const retry=$('#publishRetryButton');
+      if(retry?.parentNode===state)state.insertBefore(box,retry);else state.appendChild(box);
+    }
+    box.querySelector('button').textContent=uiLanguage==='ja'?'所有者キーを復旧する':'Recover owner key';
+    box.hidden=false;
+  }
+
   async function runPublish({restoreFromOld=false}={}){
-    if(!workingDocument?.scenes?.length)return;
+    if(ownerKeyRecoveryInProgress||!workingDocument?.scenes?.length)return;
+    hideOwnerKeyRecoveryAction();
     if(!validateCommerceSettings({focus:true})){closePublishDialog();return;}
     syncEasyShellToWorkingDocument();
     commitPublishGenre();
@@ -7892,6 +7978,11 @@ async function makeStoreZip(entries,onProgress=null){
         saveAuthorSession('',null);
         if(message)message.textContent='作者として、もう一度ログインしてください。';
         setTimeout(openAuthorAuthDialog,0);
+      }else if(message && (error?.code==='OWNER_MISMATCH'||String(error?.message||'')==='Owner key mismatch')){
+        message.textContent=uiLanguage==='ja'
+          ? 'この.sceneの所有者キーが公開版と一致しません。元の作者アカウントでログインしている場合、キーだけを復旧できます。'
+          : 'This .scene’s owner key does not match the published work. Sign in as its original author to recover the key.';
+        showOwnerKeyRecoveryAction();
       }else if(message && error?.code==='REVISION_CONFLICT'){
         const remote=Math.max(0,Number(error.currentRevision)||0);
         staleRestoreRemoteRevision=remote||staleRestoreRemoteRevision;
