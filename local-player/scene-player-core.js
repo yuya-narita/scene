@@ -844,8 +844,11 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if (!this._iosAudioBank) return;
       this._iosAudioBank.forEach((entry) => {
         if (!entry?.audio) return;
+        this._clearIOSOneShotLifetime(entry);
         if (entry.timer) clearTimeout(entry.timer);
         entry.timer = null;
+        entry.__spActivationToken = (entry.__spActivationToken || 0) + 1;
+        entry.active = false;
         try { entry.audio.pause(); } catch (_) {}
         try { entry.sourceNode?.disconnect(); } catch (_) {}
         try { entry.gainNode?.disconnect(); } catch (_) {}
@@ -1129,6 +1132,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
     _silenceIOSBankEntry(entry, reset = false) {
       if (!entry?.audio) return;
+      this._clearIOSOneShotLifetime(entry);
       if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
       entry.__spActivationToken = (entry.__spActivationToken || 0) + 1;
       entry.active = false;
@@ -1151,29 +1155,45 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       }
     }
 
+    _clearIOSOneShotLifetime(entry) {
+      if (!entry) return;
+      const cleanup = entry.__spOneShotCleanup;
+      entry.__spOneShotCleanup = null;
+      if (cleanup) cleanup();
+    }
+
     _scheduleIOSOneShotSilence(entry, command, startAt) {
-      if (!entry?.audio) return;
-      if (entry.timer) clearTimeout(entry.timer);
-      const schedule = () => {
-        const audio = entry.audio;
-        let ms = Math.max(0, asNumber(command.stopAfter, 0));
-        if (!(ms > 0) && command.stopAt != null) {
-          ms = Math.max(0, (Math.max(0, asNumber(command.stopAt, 0)) - startAt) * 1000);
-        }
-        if (!(ms > 0) && Number.isFinite(audio.duration) && audio.duration > startAt) {
-          ms = Math.max(30, (audio.duration - startAt) * 1000 - 20);
-        }
-        // R5: never keep completed SEs native-looping in the background. Device
-        // traces proved WebKit can expose duration=0 and turn native loop into
-        // an endless seeking/seeked storm. Park the source paused+muted instead.
-        if (!(ms > 0)) ms = 1500;
-        entry.timer = setTimeout(() => {
-          entry.timer = null;
-          this._silenceIOSBankEntry(entry, true);
-        }, ms);
+      if (!entry?.audio || !entry.active) return;
+      this._clearIOSOneShotLifetime(entry);
+      if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+      const audio = entry.audio;
+      const token = entry.__spActivationToken;
+      const current = () => entry.active && entry.__spActivationToken === token;
+      const finish = () => {
+        if (!current()) return;
+        this._silenceIOSBankEntry(entry, true);
       };
-      if (Number.isFinite(entry.audio.duration) && entry.audio.duration > 0) schedule();
-      else entry.audio.addEventListener('loadedmetadata', schedule, { once: true });
+      // An unbounded SE is done when the media timeline actually ends, not
+      // when its nominal duration has elapsed on a wall clock. Safari may
+      // buffer or stall after play() resolves. A duration-based timer then
+      // cuts off the remainder of narration.
+      const onEnded = () => { if (audio.ended) finish(); };
+      const onError = () => { if (current()) finish(); };
+      entry.__spOneShotCleanup = () => {
+        audio.removeEventListener('ended', onEnded);
+        audio.removeEventListener('error', onError);
+      };
+      audio.addEventListener('ended', onEnded);
+      audio.addEventListener('error', onError);
+      if (audio.ended) { finish(); return; }
+
+      // Preserve explicitly authored stop limits. No fallback timeout is
+      // imposed on unspecified duration, even before metadata is loaded.
+      let ms = Math.max(0, asNumber(command.stopAfter, 0));
+      if (!(ms > 0) && command.stopAt != null) {
+        ms = Math.max(0, (Math.max(0, asNumber(command.stopAt, 0)) - startAt) * 1000);
+      }
+      if (ms > 0) entry.timer = setTimeout(finish, ms);
     }
 
     _activateIOSBankEntry(entry, options = {}) {
@@ -1273,6 +1293,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     _playIOSBankOneShot(command) {
       const entry = this._iosBankEntry('oneshot', command?.src);
       if (!entry?.audio) return false;
+      this._clearIOSOneShotLifetime(entry);
       if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
       const startAt = Math.max(0, asNumber(command.startAt, 0));
       const target = clamp(asNumber(command.volume, 1), 0, 1);
