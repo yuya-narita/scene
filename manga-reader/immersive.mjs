@@ -229,10 +229,11 @@ function setAuto(value){
   el('auto').setAttribute('aria-pressed',String(value));
 }
 function activeUI(value) {
+  const returning=active&&!value;
   if(value)setPlacementMode(null);
   active=value;fx.dive(value);if(value)el('swipeGuide').hidden=true;
   stage.classList.toggle('spatial',value);
-  if(webtoon){el('webtoonScroll').hidden=value;surface.hidden=!value;if(value){for(const row of webtoonRows){const words=row.querySelector('.webtoon-words');if(editorPreview)stopMangaWords(words);else suspendWebtoonWords(words);}}else{restoreWebtoonScroll();updateWebtoonWords();}}
+  if(webtoon){el('webtoonScroll').hidden=value;surface.hidden=!value;if(value){for(const row of webtoonRows){const words=row.querySelector('.webtoon-words');if(editorPreview)stopMangaWords(words);else suspendWebtoonWords(words);}}else{restoreWebtoonScroll(returning);updateWebtoonWords();}}
   el('routeControls').hidden=!value;
   el('pageControls').hidden=value;
 
@@ -283,7 +284,11 @@ function enter(){
   if(page.pageImage||zoomScale>1||zoomGesture||performance.now()<zoomClickUntil)return;
   resetZoom();
   fx.unlock();
-  if(webtoon)webtoonOffset=el('webtoonScroll').scrollTop;
+  if(webtoon){
+    clearWebtoonReturn();
+    if(webtoonFrame)cancelAnimationFrame(webtoonFrame);webtoonFrame=0;
+    webtoonOffset=el('webtoonScroll').scrollTop;
+  }
   clearAnimation();
   setAuto(false);
   activeUI(true);
@@ -505,7 +510,7 @@ function changePage(index,focus=true,scroll=true){
   renderer.setPage(page);
   updatePageUI();
   goPage(0,focus);
-  if(webtoon&&scroll)scrollWebtoonTo(index);
+  if(webtoon){clearWebtoonReturn();if(scroll)scrollWebtoonTo(index);}
 }
 
 
@@ -530,6 +535,7 @@ onTap(el('nextPage'),()=>turnPage(1));
 // bridge calls used by the retained ending. Keep ending music separate.
 function stopReadingWork(){
   bodyVisible=false;
+  clearWebtoonReturn();
   clearAnimation();setAuto(false);clearTap();stopZoomAnimation();
   if(webtoonFrame)cancelAnimationFrame(webtoonFrame);webtoonFrame=0;
   for(const row of webtoonRows){
@@ -582,6 +588,27 @@ onTap(el('closeBook'),()=>{
 // Continuous pages retain their actual aspect ratio. Only nearby page pixels
 // are mounted; immersive pages use the same static renderer as page mode.
 let webtoonRows=[],webtoonScenes=[],webtoonOffset=0,webtoonFrame=0,webtoonObserver=null,webtoonFinished=false;
+// A portal may belong to P02 even while the 35% viewport marker is in P01.
+// Returning to that exact scroll position is not a new page visit.
+let webtoonReturn=null;
+function clearWebtoonReturn(){webtoonReturn=null;}
+function armWebtoonReturn(){
+  if(!webtoonReturn||active||!bodyVisible||webtoonReturn.armed)return;
+  webtoonReturn.armed=true;
+  webtoonReturn.offset=el('webtoonScroll').scrollTop;
+}
+function retainDivePage(next,offset){
+  const state=webtoonReturn;
+  if(!state)return false;
+  if(!state.armed)return true;
+  const delta=offset-state.offset;
+  // Ignore restoration/layout events, tiny scroll jitter, and a marker
+  // that is still catching up to the selected page in the scroll direction.
+  if(Math.abs(delta)<4)return true;
+  if((next<state.index&&delta>0)||(next>state.index&&delta<0))return true;
+  clearWebtoonReturn();
+  return false;
+}
 function webtoonImageBounds(){
   const scroller=el('webtoonScroll');if(!scroller||scroller.hidden)return null;
   const b=scroller.getBoundingClientRect(),h=b.bottom-b.top;
@@ -630,7 +657,15 @@ function scrollWebtoonTo(i){
   const scroller=el('webtoonScroll'),row=webtoonRows[i];if(!row)return;
   webtoonOffset=row.offsetTop;scroller.scrollTop=webtoonOffset;
 }
-function restoreWebtoonScroll(){const scroller=el('webtoonScroll');scroller.scrollTop=webtoonOffset;}
+function restoreWebtoonScroll(returning=false){
+  const scroller=el('webtoonScroll');
+  if(returning){
+    // Set the guard before restoring scrollTop: Safari may deliver a scroll
+    // event after the hidden scroller has been shown and laid out again.
+    webtoonReturn={index:pageIndex,offset:webtoonOffset,armed:false};
+  }
+  scroller.scrollTop=webtoonOffset;
+}
 function finishWebtoon(){
   if(active||settling||webtoonFinished)return;
   webtoonFinished=true;
@@ -668,15 +703,25 @@ function setupWebtoon(scenes){
     webtoonFrame=requestAnimationFrame(()=>{
       webtoonFrame=0;if(!bodyVisible||active||scroller.hidden)return;
       if(zoomScale>1||zoomGesture){updateWebtoonWordVisibility();return;}
-      webtoonOffset=scroller.scrollTop;
+      const offset=scroller.scrollTop;
       const at=scroller.getBoundingClientRect().top+scroller.clientHeight*.35;
       const i=webtoonRows.findIndex(row=>row.getBoundingClientRect().bottom>at);
       const next=i<0?webtoonRows.length-1:i;
+      if(retainDivePage(next,offset)){updateWebtoonWordVisibility();return;}
+      webtoonOffset=offset;
       if(next!==pageIndex)changePage(next,false,false);
       updateWebtoonWordVisibility();
       if(scroller.scrollTop>0&&scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-3)finishWebtoon();
     });
   },{passive:true});
+  // Only a new reading gesture releases the restore guard. Explicit
+  // previous/next and page selection use changePage(), which clears it.
+  scroller.addEventListener('wheel',armWebtoonReturn,{passive:true});
+  scroller.addEventListener('touchstart',armWebtoonReturn,{passive:true});
+  scroller.addEventListener('pointerdown',armWebtoonReturn,{passive:true});
+  scroller.addEventListener('keydown',e=>{
+    if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))armWebtoonReturn();
+  });
   let topTouch=null,topWheel=0;
   scroller.addEventListener('touchstart',e=>{topTouch=!zoomConsumed&&zoomScale===1&&scroller.scrollTop<=2&&e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;},{passive:true});
   scroller.addEventListener('touchcancel',()=>{topTouch=null;},{passive:true});
