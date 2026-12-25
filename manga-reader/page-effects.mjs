@@ -358,7 +358,7 @@ export function pageEffects(layer,soundButton){
       if(t<1)item.fade=requestAnimationFrame(step);else done?.();
     };step(start);
   }
-  let localContext;
+  let localContext, lastLocalPrime = -Infinity;
   // Decoded PCM size, not compressed file size, determines cache residency.
   const buffers=new Map(),linkedBuffers=new Map(),inflight=new Map();
   const cacheBudgets=new Map([[buffers,32*1024*1024],[linkedBuffers,8*1024*1024]]);
@@ -397,7 +397,18 @@ export function pageEffects(layer,soundButton){
   }
   function context(unlock=false){
     try{const bridge=parent.AhakoMangaBridge;if(bridge){return unlock?bridge.unlockAudio():bridge.getAudioContext();}}catch{}
-    if(unlock){try{const C=window.AudioContext||window.webkitAudioContext;if(C){localContext ||= new C();if(localContext.state!=='running')localContext.resume().catch(()=>{});}}catch{}}
+    if(unlock){try{
+      const C=window.AudioContext||window.webkitAudioContext;
+      if(C){
+        if(!localContext||localContext.state==='closed'){localContext=new C();lastLocalPrime=-Infinity;}
+        const ctx=localContext, now=performance.now();
+        if(now-lastLocalPrime>100){
+          try{const n=ctx.createBufferSource();n.buffer=ctx.createBuffer(1,1,ctx.sampleRate||44100);n.connect(ctx.destination);n.onended=()=>n.disconnect();n.start(0);lastLocalPrime=now;}
+          catch(error){console.warn('[manga audio] local prime failed',error);}
+        }
+        if(ctx.state!=='running')ctx.resume().catch(error=>console.warn('[manga audio] local resume failed',error));
+      }
+    }catch(error){console.warn('[manga audio] local context failed',error);}}
     return localContext;
   }
   function bufferedAudio(src,ctx,linked=false){
