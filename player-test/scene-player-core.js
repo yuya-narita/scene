@@ -148,6 +148,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       this.audioContext = null;
       this.audioGainNodes = new Map();
       this.audioSourceNodes = new Map();
+      this._finishedBgmCues = new WeakSet();
       this.audioTimers = [];
       this.audioFadeFrames = new Map();
       this.audioFadeStates = new Map();
@@ -807,6 +808,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       this._iosAudioBank.forEach((entry) => {
         if (!entry?.audio) return;
         this._clearIOSOneShotLifetime(entry);
+        entry.__ahStopWatch?.();
         if (entry.timer) clearTimeout(entry.timer);
         entry.timer = null;
         entry.__spActivationToken = (entry.__spActivationToken || 0) + 1;
@@ -1105,6 +1107,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         entry._volumeFadeState = null;
       }
       if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+      entry.__ahStopWatch?.();
       entry.__spActivationToken = (entry.__spActivationToken || 0) + 1;
       entry.active = false;
       if (entry.gainNode && this.audioContext) {
@@ -1133,7 +1136,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if (cleanup) cleanup();
     }
 
-    _scheduleIOSOneShotSilence(entry, command, startAt) {
+    _scheduleIOSOneShotSilence(entry, command, startAt, next = null) {
       if (!entry?.audio || !entry.active) return;
       this._clearIOSOneShotLifetime(entry);
       if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
@@ -1148,7 +1151,11 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       // when its nominal duration has elapsed on a wall clock. Safari may
       // buffer or stall after play() resolves. A duration-based timer then
       // cuts off the remainder of narration.
-      const onEnded = () => { if (audio.ended) finish(); };
+      const onEnded = () => {
+        if (!current() || !audio.ended) return;
+        finish();
+        if (next && !this.destroyed) next();
+      };
       const onError = () => { if (current()) finish(); };
       entry.__spOneShotCleanup = () => {
         audio.removeEventListener('ended', onEnded);
@@ -1156,7 +1163,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       };
       audio.addEventListener('ended', onEnded);
       audio.addEventListener('error', onError);
-      if (audio.ended) { finish(); return; }
+      if (audio.ended) { onEnded(); return; }
 
       // Preserve explicitly authored stop limits. No fallback timeout is
       // imposed on unspecified duration, even before metadata is loaded.
@@ -1210,6 +1217,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       const open = () => {
         if (opened || !entry.active || entry.__spActivationToken !== token || !playStarted || !seekDone) return;
         opened = true;
+        this._ahProbe?.(entry.channel+' 再生開始まで '+Math.round(performance.now()-cueStartedAt)+'ms');
         if (entry.gainNode && !this.muted && fadeIn > 0) this._setIOSBankEntryVolume(entry, target, fadeIn);
         this._audioDiagLog('AM1:PLAYING', entry, {startAt,target,fadeIn,latency:Math.round(performance.now()-cueStartedAt)});
         emit(this.host,'sceneplayer:audiocueopen',{channel:entry.channel,src:entry.src,latency:Math.round(performance.now()-cueStartedAt),transport:'ios-audio-manager-v1'});
@@ -1260,7 +1268,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       return true;
     }
 
-    _playIOSBankOneShot(command) {
+    _playIOSBankOneShot(command, next = null) {
       const entry = this._iosBankEntry('oneshot', command?.src);
       if (!entry?.audio) return false;
       this._clearIOSOneShotLifetime(entry);
@@ -1277,7 +1285,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         // Start the SE lifetime only after the bank member is actually audible.
         // Otherwise a suspended iPhone element can spend part (or all) of its
         // timer asleep, producing the old clipped / missing first hit.
-        onOpened: () => this._scheduleIOSOneShotSilence(entry, command, startAt)
+        onOpened: () => this._scheduleIOSOneShotSilence(entry, command, startAt, next)
       });
       emit(this.host, 'sceneplayer:audioplaystarted', { channel:'oneshot', role:command.role || 'se', action:'play', src:command.src, transport:'ios-live-media-bank' });
       emit(this.host, 'sceneplayer:oneshot', { command, transport:'ios-live-media-bank' });
@@ -1314,32 +1322,40 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         stopAt: command.stopAt == null ? null : Math.max(0, asNumber(command.stopAt, 0)),
         fadeOut: Math.max(0, asNumber(command.fadeOut, 0))
       };
-      const stopAfter = Math.max(0, asNumber(command.stopAfter, 0));
-      const fadeOutMs = Math.max(0, asNumber(command.fadeOut, 0));
-      const scheduleStop = (remainingMs) => {
-        if (!(remainingMs > 0) || !entry.active) return;
-        // Start the iOS GainNode ramp before the media endpoint. Waiting until
-        // the exact end lets Safari's native `ended`/media-session handling
-        // silence the element before the authored fade can finish.
-        const fadeMs = Math.min(remainingMs, fadeOutMs);
-        const leadMs = Math.max(0, remainingMs - fadeMs - 35);
-        entry.timer = this._audioTimeout(() => {
-          entry.timer = null;
-          this._stopPersistentChannel(channel, fadeMs);
-        }, leadMs);
+      // AH00-03A. A stall must not count towards the end of a track.
+      entry.__ahStopWatch?.();
+      const token=entry.__spActivationToken;
+      const current=()=>entry.active && token===entry.__spActivationToken && this._iosPersistentEntry[channel]===entry;
+      const after=Math.max(0,asNumber(command.stopAfter,0));
+      const limit=command.stopAt==null ? null : Math.max(0,asNumber(command.stopAt,0));
+      let previousTime=0;
+      const check=()=>{
+        if (!current()) return;
+        const pos=audio.currentTime;
+        if (!after && limit!=null && pos>=limit) { this._stopPersistentChannel(channel,command.fadeOut||0); return; }
+        const duration=Number(audio.duration);
+        const bounded=Number.isFinite(duration) && duration>0;
+        const wrapped=bounded && !audio.seeking && previousTime>duration*.85 && pos<duration*.15;
+        previousTime=pos;
+        if (command.loop===false && audio.loop) audio.loop=false;
+        if (command.loop===false && (audio.ended || (bounded && pos>=duration) || wrapped)) {
+          this._ahProbe?.(channel+' 終了 '+audio.currentTime.toFixed(2)+'s');
+          this._markBgmEnd(channel,command);
+          this._silenceIOSBankEntry(entry,true);
+          this._iosPersistentEntry[channel]=null;
+          this.audioState[channel]=null;
+          emit(this.host,'sceneplayer:audiostop',{channel,transport:'ios-live-media-bank'});
+        }
       };
-      if (stopAfter > 0) entry.timer = this._audioTimeout(() => { entry.timer = null; this._stopPersistentChannel(channel, fadeOutMs); }, stopAfter);
-      else if (command.stopAt != null) {
-        const remaining = Math.max(0, (Math.max(0, asNumber(command.stopAt, 0)) - Math.max(startAt, asNumber(audio.currentTime, startAt))) * 1000);
-        scheduleStop(remaining);
-      } else if (command.loop === false) {
-        const schedule = () => {
-          const remain = Math.max(0, (audio.duration - Math.max(startAt, asNumber(audio.currentTime, startAt))) * 1000);
-          scheduleStop(remain);
-        };
-        if (Number.isFinite(audio.duration) && audio.duration > 0) schedule();
-        else audio.addEventListener('loadedmetadata', schedule, { once:true });
-      }
+      this._ahProbe?.((this.index+1)+' '+channel+' loop '+(audio.loop?'ON':'OFF')+' PAST '+((command.sourceCommand||command).replayAfterEndInPast===false?'OFF':'ON'));
+      audio.onended=check;
+      audio.addEventListener('timeupdate',check);
+      entry.__ahStopWatch=()=>{
+        audio.removeEventListener('timeupdate',check);
+        if(audio.onended===check)audio.onended=null;
+        entry.__ahStopWatch=null;
+      };
+      if(after>0)entry.timer=setTimeout(()=>{if(current())this._stopPersistentChannel(channel,command.fadeOut||0);},after);
       emit(this.host, 'sceneplayer:audioplaystarted', { channel, action:'start', src:command.src, transport:'ios-live-media-bank' });
       emit(this.host, 'sceneplayer:audiostart', { channel, command, reconstruct, transport:'ios-live-media-bank' });
       return true;
@@ -1485,7 +1501,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         if (fadeIn > 0) this._fadeBufferGain(gain, target, fadeIn);
         const rec = { source, gain, src: command.src, volume: target, command };
         this._bufferPersistent[channel] = rec;
-        source.onended = () => { if (this._bufferPersistent[channel] === rec) this._bufferPersistent[channel] = null; };
+        source.onended = () => { if (this._bufferPersistent[channel] === rec) {this._bufferPersistent[channel]=null;this._markBgmEnd(channel,command);} };
         const stopAfter = Math.max(0, asNumber(command.stopAfter, 0));
         if (stopAfter > 0) this._audioTimeout(() => this._stopBufferedPersistent(channel, command.fadeOut || 0), stopAfter);
         if (command.stopAt != null) {
@@ -1705,6 +1721,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
     }
 
     _clearAudioTimers() {
+      this._seEpoch=(this._seEpoch||0)+1;
       this.audioTimers.forEach((timer) => clearTimeout(timer));
       this.audioTimers.length = 0;
       this.audioFadeFrames.forEach((frame) => cancelAnimationFrame(frame));
@@ -2107,7 +2124,12 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       else finish();
     }
 
+    _markBgmEnd(channel,command){
+      const cue=command.sourceCommand||command;
+      if(channel==='bgm' && cue.loop===false && cue.replayAfterEndInPast===false)this._finishedBgmCues.add(cue);
+    }
     _startPersistentChannel(channel, command, reconstruct = false, forceSeek = false) {
+      if(!reconstruct && channel==='bgm')this._finishedBgmCues.delete(command);
       if (channel === 'bgm' || channel === 'ambient') {
         this._cancelAudioDuck(channel);
         this._audioStopGeneration[channel] = (this._audioStopGeneration[channel] || 0) + 1;
@@ -2153,6 +2175,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
         audio.src = command.src;
         try { audio.load(); } catch (_) {}
       }
+      if(channel==='bgm') audio.onended=()=>this._markBgmEnd(channel,command);
       audio.loop = command.loop !== false;
       if (shouldSeek) {
         try { audio.currentTime = startAt; } catch (_) {
@@ -2246,7 +2269,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
     _playOneShot(command, onEnded = null) {
       if (!command.src) return;
-      if (this._iosStableMediaBank && this._playIOSBankOneShot(command)) return;
+      if (this._iosStableMediaBank && this._playIOSBankOneShot(command, onEnded)) return;
       if (this._playBufferedOneShot(command)) return;
       const audio = this._acquireOneShotElement(command.src);
       if (!audio) return;
@@ -2290,6 +2313,18 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       emit(this.host, 'sceneplayer:oneshot', { command });
     }
 
+    _ahProbe(line) {
+      if(this.document?.title!=='あ箱｜iPhone 音声テスト 03' || !this.host?.appendChild)return;
+      let el=this.host.querySelector('[data-ah-audio-test]');
+      if(!el){
+        el=document.createElement('div');el.dataset.ahAudioTest='1';
+        el.style.cssText='position:fixed;top:max(54px,env(safe-area-inset-top));left:5%;width:90%;background:#071622ed;color:white;white-space:pre-line;text-align:center;font:13px/1.5 monospace;pointer-events:none;z-index:2147483646;border-radius:9px;writing-mode:horizontal-tb';
+        this.host.appendChild(el);
+      }
+      this._ahLines=[...(this._ahLines||[]),line].slice(-3);
+      el.textContent='AH03A  '+this._ahLines.join('\n');
+    }
+
     _applyAudioCommand(command, reconstruct = false) {
       if (!command || typeof command !== 'object') return;
       const channel = command.channel;
@@ -2310,8 +2345,13 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           // V53: chain repeats from the actual `ended` event. The old
           // duration probe usually had NaN before metadata loaded, fell back to
           // 250ms and caused overlapping/incorrect repeat counts.
+          const epoch=this._seEpoch;
+          const number=this.index+1;
+          let base=performance.now();
+          this._ahProbe?.(number+' SE 設定 '+delay+'ms ×'+repeat);
           const playSeries = (remaining) => {
-            if (remaining <= 0) return;
+            if (remaining <= 0 || epoch!==this._seEpoch || this.destroyed) return;
+            this._ahProbe?.(number+' 再生指示 +'+Math.round(performance.now()-base)+'ms');
             this._playOneShot(command, remaining > 1 ? () => playSeries(remaining - 1) : null);
           };
           if (delay > 0) this._audioTimeout(() => playSeries(repeat), delay);
@@ -2335,7 +2375,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       if (!Array.isArray(scene?.audio)) return;
       scene.audio.forEach((command) => {
         if (command?.channel === 'oneshot' && (command.action === 'play' || command.action === 'start')) {
-          this._queueAudio(() => this._playOneShot(command));
+          this._queueAudio(() => this._applyAudioCommand(command, false));
         }
       });
     }
@@ -2360,6 +2400,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
           const ch = cmd.channel;
           if (cmd.action === 'start' || cmd.action === 'play') {
             result[ch] = {
+              sourceCommand:cmd,
               src: cmd.src,
               volume: clamp(asNumber(cmd.volume, 1), 0, 1),
               loop: cmd.loop !== false,
@@ -2384,7 +2425,8 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       // BGM: 続いていた時間
       // When landing in History, keep time if the same BGM is valid there.
       const bgm = desired.bgm;
-      if (!bgm) this._stopPersistentChannel('bgm', 0);
+      const cue=bgm?.sourceCommand;
+      if (!bgm || (this._audioRenderMode==='history' && cue?.loop===false && cue.replayAfterEndInPast===false && this._finishedBgmCues.has(cue))) this._stopPersistentChannel('bgm', 0);
       else this._startPersistentChannel('bgm', bgm, true, false);
 
       // Ambient: その時そこにあった音
@@ -2632,6 +2674,8 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
 
       this.audioPlaybackArmed = false;
       this.playbackTimelineStartedAt = 0;
+      this.host?.querySelector?.('[data-ah-audio-test]')?.remove();
+      this._ahLines=[];
       this.document = assertSceneDocument(doc);
 
       // iOS: build a source-stable native-media bank now. Actual play() calls
@@ -3542,6 +3586,7 @@ function ahakoAvatarSrc(id){return AHAKO_COMMON_AVATARS[String(id||'')]||'';}
       // one-shot SE is queued/played from the same trusted start gesture.
       // `restore` only reconstructs persistent BGM/Ambient and intentionally
       // skips one-shots, which made Scene 1 SE silent.
+      this._finishedBgmCues = new WeakSet();
       this._audioRenderMode='load';
       this.playbackTimelineStartedAt=performance.now();
       this._render();
