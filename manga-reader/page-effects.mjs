@@ -390,7 +390,8 @@ export function pageEffects(layer,soundButton){
     const ctx=context();if(!ctx||!visible)return;
     const srcs=new Set();
     for(const i of webtoonMode?[index,index+1,index-1]:[index,index+1]){
-      for(const item of scenes[i]?.mangaImageLayers||[]){const src=item?.mangaSE?.src;if(src&&valid(src))srcs.add(src);if(srcs.size>=4)break;}
+      for(const cmd of scenes[i]?.audio||[]){if(['se','oneshot'].includes(cmd.channel)&&cmd.src&&valid(cmd.src)&&srcs.size<4)srcs.add(cmd.src);}
+      for(const item of scenes[i]?.mangaImageLayers||[]){const src=item?.mangaSE?.src;if(src&&valid(src)&&srcs.size<4)srcs.add(src);if(srcs.size>=4)break;}
       if(srcs.size>=4)break;
     }
     for(const src of srcs)loadBuffer(src,ctx,linkedBuffers,4).catch(()=>{});
@@ -418,7 +419,7 @@ export function pageEffects(layer,soundButton){
     let buffer=linked?loadBuffer(src,ctx,linkedBuffers,4):loadBuffer(src,ctx);
     buffer.catch(()=>{});
     const a={loop:false,onended:null,get volume(){return volume;},set volume(v){volume=v;update();},get muted(){return muted;},set muted(v){muted=v;update();},get currentTime(){return offset;},set currentTime(v){offset=v;},
-      async play(){if(removed)return;const token=++generation;const b=await buffer;if(removed||token!==generation)return;if(ctx.state!=='running')await ctx.resume();if(removed||token!==generation)return;if(ctx.state!=='running')throw new DOMException('Audio suspended','NotAllowedError');
+      async play(){if(removed)return;const token=++generation;const b=await buffer;if(removed||token!==generation)return;if(ctx.state!=='running'){if(linked)throw new DOMException('SE context suspended','NotAllowedError');await ctx.resume();}if(removed||token!==generation)return;if(ctx.state!=='running')throw new DOMException('Audio suspended','NotAllowedError');
         node=ctx.createBufferSource();node.buffer=b;node.loop=a.loop;node.connect(gain);node.onended=()=>{if(token!==generation)return;const ended=node;node=null;ended.onended=null;ended.disconnect();a.onended?.();};node.start(0,Math.min(offset,b.duration));},
       pause(){generation++;if(node){node.onended=null;try{node.stop();}catch{}node.disconnect();node=null;}},removeAttribute(){if(removed)return;removed=true;a.pause();a.onended=null;buffer=null;gain.disconnect();},load(){} };
     return a;
@@ -426,13 +427,13 @@ export function pageEffects(layer,soundButton){
   function play(cmd,fade=0){
     if(!cmd.src||!valid(cmd.src))return;
     const ctx=context();
-    const audio=(ctx&&(!['se','oneshot'].includes(cmd.channel)||cmd.linkedSE&&ctx.state==='running'))?bufferedAudio(cmd.src,ctx,Boolean(cmd.linkedSE)):new Audio(cmd.src),item={audio,cmd};audio.loop=!['se','oneshot'].includes(cmd.channel)&&cmd.loop!==false;
+    const audio=(ctx&&ctx.state!=='closed')?bufferedAudio(cmd.src,ctx,['se','oneshot'].includes(cmd.channel)):new Audio(cmd.src),item={audio,cmd};audio.loop=!['se','oneshot'].includes(cmd.channel)&&cmd.loop!==false;
     audio.muted=muted;audio.volume=0;
     if(cmd.startAt>0)audio.currentTime=Number(cmd.startAt);
     function failed(e){
       if(item.stopped)return;
-      if(e?.name==='NotAllowedError'){item.blocked=true;soundButton.textContent='♪!';soundButton.setAttribute('aria-label','音声を再開');return;}
-      if(item.audio===audio&&!(audio instanceof Audio)){
+      if(e?.name==='NotAllowedError'){if(['se','oneshot'].includes(cmd.channel)){console.warn('[manga audio] SE skipped: context not available',e);item.onFailure?.();return;}item.blocked=true;soundButton.textContent='♪!';soundButton.setAttribute('aria-label','音声を再開');return;}
+      if(item.audio===audio&&!(audio instanceof Audio)&&!cmd.linkedSE){
         // A remote asset may support media playback but not Web Audio CORS or decoding.
         const replacement=new Audio(cmd.src);replacement.loop=audio.loop;replacement.volume=audio.volume;replacement.muted=muted;replacement.onended=audio.onended;
         audio.removeAttribute('src');item.audio=replacement;try{replacement.currentTime=Number(cmd.startAt)||0;}catch{}

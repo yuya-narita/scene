@@ -1,4 +1,4 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-a2-1';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-a2b-1';
 import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-durability-1';
 import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
@@ -780,6 +780,7 @@ if(parent!==window){
 document.addEventListener('pointerup',()=>fx.unlock(),{capture:true});
 document.addEventListener('touchend',()=>fx.unlock(),{capture:true,passive:true});
 document.addEventListener('keydown',()=>fx.unlock(),{capture:true});
+document.addEventListener('click',event=>{if(event.isTrusted)fx.unlock();},{capture:true});
 
 window.ahakoUnlockMangaAudio=()=>fx.unlock();
 window.ahakoStopMangaAudio=()=>leaveReading();
