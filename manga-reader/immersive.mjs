@@ -1,5 +1,5 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-r5a';
-import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-audio-r5a';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-r5b';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-audio-r5b';
 import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -547,14 +547,14 @@ function stopReadingWork(){
   }
   fx.stopWords();
 }
-function leaveReading(commands=null){
+function leaveReading(commands=null,retainBank=false){
   stopReadingWork();
-  if(commands===null)fx.hide();else fx.end(commands);
+  if(commands===null)fx.hide(retainBank);else fx.end(commands);
 }
 window.addEventListener('message',event=>{
   if(event.origin!==location.origin||event.source!==parent||!page)return;
   if(event.data?.kind==='ahako-manga-select'&&Number.isInteger(event.data.index)){changePage(event.data.index,false);return;}
-  if(event.data?.kind==='ahako-manga-hidden'){resetZoom();leaveReading();return;}
+  if(event.data?.kind==='ahako-manga-hidden'){resetZoom();leaveReading(null,event.data.retainBank===true);return;}
   if(event.data?.kind==='ahako-manga-ending'){leaveReading(event.data.commands||[]);return;}
   if(event.data?.kind==='ahako-manga-text'){fx.words(event.data.scene);if(webtoon){Object.assign(webtoonScenes[pageIndex]||{},event.data.scene);updateWebtoonWords();}positionCurrentWords();return;}
   if(event.data?.kind==='ahako-manga-replay-words'&&editorPreview){fx.unlock();fx.stopLinkedSE();setPlacementMode(null);if(active)goPage(0,false);if(webtoon){const row=webtoonRows[pageIndex];if(row)playMangaWords(row.querySelector('.webtoon-words'),webtoonScenes[pageIndex]);}else fx.replayWords();return;}
@@ -781,7 +781,7 @@ document.addEventListener('pointerup',()=>fx.unlock(),{capture:true});
 document.addEventListener('touchend',()=>fx.unlock(),{capture:true,passive:true});
 document.addEventListener('keydown',()=>fx.unlock(),{capture:true});
 
-window.ahakoUnlockMangaAudio=()=>fx.unlock();
-window.ahakoStopMangaAudio=()=>leaveReading();
+window.ahakoUnlockMangaAudio=()=>fx.unlock("coverGesture");
+window.ahakoStopMangaAudio=(retainBank=false)=>leaveReading(null,retainBank);
 window.ahakoHoldMangaAudio=commands=>leaveReading(commands||[]);
 window.addEventListener('pagehide',()=>leaveReading());

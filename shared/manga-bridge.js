@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-audio-r5a', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-audio-r5b', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -219,7 +219,7 @@
       function resumeFromEnding(){
         if(screen!=='ending'||settling||disposed)return;
         if(externalEnding){externalEnding=false;realEnding.hidden=true;dialog.showModal();clearDrag();screens.ending.inert=false;screens.ending.classList.remove('manga-ending-reset');screens.ending.classList.add('is-visible');}
-        unlockAudio();dragTo('page',0,-forward);releaseSlide('page',true);
+        unlockAudio();try{frame.contentWindow.ahakoUnlockMangaAudio?.();}catch{}dragTo('page',0,-forward);releaseSlide('page',true);
       }
       function extStart(e){externalTouch=null;if(!externalEnding||e.touches.length!==1||e.target.closest('button,a,input,select,textarea,[role=button]')||(vertical&&realEnding.scrollTop>2))return;const t=e.touches[0];externalTouch={x:t.clientX,y:t.clientY};}
       function extEnd(e){const t=externalTouch;externalTouch=null;const q=e.changedTouches[0];if(!t||!q||!externalEnding)return;const dx=q.clientX-t.x,dy=q.clientY-t.y;const d=vertical?dy:dx,other=vertical?dx:dy;if(d*(-forward)>65&&Math.abs(other)<Math.abs(d)*.8)resumeFromEnding();}
@@ -278,7 +278,7 @@
           const commands=allowEndingAudio?doc.ending?.audio||[]:[];
           let held=false;try{const hold=frame.contentWindow.ahakoHoldMangaAudio;if(hold){hold(commands);held=true;}}catch{}
           if(!held)send('ahako-manga-ending',{commands});
-        }else if(next!=='page'){try{frame.contentWindow.ahakoStopMangaAudio?.();}catch{}send('ahako-manga-hidden');}
+        }else if(next!=='page'){try{frame.contentWindow.ahakoStopMangaAudio?.(next==='cover');}catch{}send('ahako-manga-hidden',{retainBank:next==='cover'});}
         if(next==='ending'){if(!completed){onFinished?.();completed=true;}screens.hint.textContent='もう一度読む';}
         if(next==='ending' && onEnd&&!retainPublicEnding){cleanUp(true);onEnd();endingSound?.play(document.getElementById('publicEnding'));return;}
 
@@ -387,7 +387,7 @@
       frame.src = reader.href;
       function startFromCover(rewind){
         if(screen!=='cover'||settling)return;
-        unlockAudio();endingSound?.prime();
+        unlockAudio();endingSound?.prime();try{frame.contentWindow.ahakoUnlockMangaAudio?.();}catch{}
         if(rewind)send('ahako-manga-select',{index:0});
         dragTo('page',0,forward);releaseSlide('page',true);
       }
