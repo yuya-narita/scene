@@ -1,4 +1,4 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-a2b-1';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-a2c-1';
 import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-durability-1';
 import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
