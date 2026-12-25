@@ -1,4 +1,4 @@
-import {mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-durability-1';
+import {audioDiag,mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-audio-r1';
 
 // All measurements use the stable placement wrapper, never the animated ink.
 // The stage clips the zoomed scroller; intersect both and the page itself.
@@ -86,6 +86,7 @@ export function updateWebtoonLayer(layer,scene,clip,reading,reduced=false,viewpo
     if(visit.started.has(word))continue;
     const s=visit.entries.get(word.dataset.wordId);if(!s)continue;
     const rect=word.getBoundingClientRect();
+    if(s.mangaSE?.src)audioDiag("webtoon.gate",{id:word.dataset.wordId,reaches:reachesWebtoonTrigger(rect,clip,viewport),top:Math.round(rect.top),bottom:Math.round(rect.bottom)});
     if(!reachesWebtoonTrigger(rect,clip,viewport))continue;
     const now=performance.now();visit.started.set(word,now);
     word.classList.remove(pendingClass);

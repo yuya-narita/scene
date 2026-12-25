@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-audio-a2c-1', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-audio-r1', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -32,28 +32,15 @@
 
   // Ending media is owned by the outer reader, not the page iframe. The
   // hosted reader removes its manga dialog before showing the commerce shell.
-  let mangaContext, lastPrimeContext, lastPrimeAt = -Infinity;
+  let mangaContext;
   function unlockAudio(){
     try{
       const C=window.AudioContext||window.webkitAudioContext;
       if(!C)return null;
       if(!mangaContext||mangaContext.state==='closed')mangaContext=new C();
-      const ctx=mangaContext, now=performance.now();
-      // Prime the output path synchronously, even if WebKit reports running.
-      // Coalesce pointerup/touchend from the same gesture.
-      if(lastPrimeContext!==ctx||now-lastPrimeAt>100){
-        try{
-          const source=ctx.createBufferSource();
-          source.buffer=ctx.createBuffer(1,1,ctx.sampleRate||44100);
-          source.connect(ctx.destination);
-          source.onended=()=>source.disconnect();
-          source.start(0);
-          lastPrimeContext=ctx;lastPrimeAt=now;
-        }catch(error){console.warn('[manga audio] prime failed',error);}
-      }
-      if(ctx.state!=='running')ctx.resume().catch(error=>console.warn('[manga audio] resume failed',error));
-      return ctx;
-    }catch(error){console.warn('[manga audio] context failed',error);return null;}
+      if(mangaContext.state!=='running')mangaContext.resume().catch(()=>{});
+      return mangaContext;
+    }catch{return null;}
   }
   let endingSession = null, retainedClose=null;
   function closeRetained(){const close=retainedClose;retainedClose=null;close?.();}
