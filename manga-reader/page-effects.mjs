@@ -1,6 +1,6 @@
-const diagRows=[]; const diagStart=performance.now(); let diagView;
+const diagRows=[]; const diagStart=performance.now(); let diagView; let diagMode="auto"; try{const m=sessionStorage.getItem("ahako-r4-mode");if(["auto","web","html"].includes(m))diagMode=m;}catch{}
 export function audioDiag(event,data={}){try{diagRows.push(`${Math.round(performance.now()-diagStart)}ms ${event} ${JSON.stringify(data)}`);if(diagRows.length>300)diagRows.shift();if(diagView&&!diagView.hidden)diagView.querySelector('textarea').value=diagRows.join('\n');}catch{}}
-function installAudioDiag(){if(diagView)return;const button=document.createElement('button');button.textContent='音診断 R1';button.style.cssText='position:fixed;right:8px;top:65px;z-index:2147483646;font-size:12px;padding:5px';const panel=document.createElement('div');diagView=panel;panel.hidden=true;panel.style.cssText='position:fixed;inset:12% 4%;z-index:2147483647;background:#fff;color:#111;padding:10px;';const area=document.createElement('textarea');area.readOnly=true;area.style.cssText='width:100%;height:85%;font-size:12px';const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>panel.hidden=true;const copy=document.createElement('button');copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);}catch{area.focus();area.select();}};panel.append(area,copy,close);button.onclick=()=>{area.value=diagRows.join('\n');panel.hidden=false;};for(const node of [button,panel])for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])node.addEventListener(type,e=>e.stopPropagation());document.body.append(button,panel);audioDiag('diagnostic R1');}
+function installAudioDiag(){if(diagView)return;const button=document.createElement('button');button.textContent='音診断 R4';button.style.cssText='position:fixed;right:8px;top:65px;z-index:2147483646;font-size:12px;padding:5px';const panel=document.createElement('div');diagView=panel;panel.hidden=true;panel.style.cssText='position:fixed;inset:12% 4%;z-index:2147483647;background:#fff;color:#111;padding:10px;';const area=document.createElement('textarea');area.readOnly=true;area.style.cssText='width:100%;height:70%;font-size:12px';const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>panel.hidden=true;const copy=document.createElement('button');copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);}catch{area.focus();area.select();}};const mode=document.createElement('select');for(const [v,t] of [['auto','従来方式'],['web','Web Audio 固定'],['html','HTML Audio 固定']]){const o=document.createElement('option');o.value=v;o.textContent=t;mode.append(o);}mode.value=diagMode;mode.onchange=()=>{diagMode=mode.value;try{sessionStorage.setItem('ahako-r4-mode',diagMode);}catch{}audioDiag('mode.change',{mode:diagMode});};const hint=document.createElement('div');hint.textContent='画像同期SEのみ。変更後は対象画像を画面外へ戻して再表示、または作品を開き直す。';panel.append(mode,hint,area,copy,close);button.onclick=()=>{area.value=diagRows.join('\n');panel.hidden=false;};for(const node of [button,panel])for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])node.addEventListener(type,e=>e.stopPropagation());document.body.append(button,panel);audioDiag('diagnostic R4',{mode:diagMode});}
 const mangaFrameGeometry={
 _handdrawnSeed(source) {
       let hash=2166136261;
@@ -416,20 +416,26 @@ export function pageEffects(layer,soundButton){
     buffer.catch(()=>{});
     const a={loop:false,onended:null,get volume(){return volume;},set volume(v){volume=v;update();},get muted(){return muted;},set muted(v){muted=v;update();},get currentTime(){return offset;},set currentTime(v){offset=v;},
       async play(){if(removed)return;const token=++generation;const b=await buffer;if(removed||token!==generation)return;if(ctx.state!=='running')await ctx.resume();if(removed||token!==generation)return;if(ctx.state!=='running')throw new DOMException('Audio suspended','NotAllowedError');
-        node=ctx.createBufferSource();node.buffer=b;node.loop=a.loop;node.connect(gain);node.onended=()=>{if(token!==generation)return;const ended=node;node=null;ended.onended=null;ended.disconnect();a.onended?.();};node.start(0,Math.min(offset,b.duration));},
+        node=ctx.createBufferSource();node.buffer=b;node.loop=a.loop;node.connect(gain);node.onended=()=>{if(token!==generation)return;const ended=node;node=null;ended.onended=null;ended.disconnect();if(linked)audioDiag("web.ended",{time:ctx.currentTime,state:ctx.state});a.onended?.();};node.start(0,Math.min(offset,b.duration));if(linked)audioDiag("web.started",{state:ctx.state,time:ctx.currentTime,duration:b.duration,gain:gain.gain.value});},
       pause(){generation++;if(node){node.onended=null;try{node.stop();}catch{}node.disconnect();node=null;}},removeAttribute(){if(removed)return;removed=true;a.pause();a.onended=null;buffer=null;gain.disconnect();},load(){} };
     return a;
   }
   function play(cmd,fade=0){
     if(!cmd.src||!valid(cmd.src))return;
     const ctx=context();
-    const audio=(ctx&&(!['se','oneshot'].includes(cmd.channel)||cmd.linkedSE&&ctx.state==='running'))?bufferedAudio(cmd.src,ctx,Boolean(cmd.linkedSE)):new Audio(cmd.src),item={audio,cmd};audio.loop=!['se','oneshot'].includes(cmd.channel)&&cmd.loop!==false;
+    const mode=cmd.linkedSE?diagMode:'auto';
+    const useWeb=mode==='web'?!!ctx:mode==='html'?false:!!(ctx&&(!['se','oneshot'].includes(cmd.channel)||cmd.linkedSE&&ctx.state==='running'));
+    if(cmd.linkedSE)audioDiag('route.select',{mode,backend:useWeb?'web':'html',context:ctx?.state||'none',activation:navigator.userActivation?.isActive,muted,volume:cmd.volume});
+    if(mode==='web'&&!ctx){audioDiag('route.error',{name:'NoAudioContext'});return;}
+    const audio=useWeb?bufferedAudio(cmd.src,ctx,Boolean(cmd.linkedSE)):new Audio(cmd.src),item={audio,cmd};
+    if(cmd.linkedSE&&audio instanceof Audio){for(const event of ['playing','ended','error','waiting','stalled'])audio.addEventListener(event,()=>audioDiag('html.'+event,{time:audio.currentTime,ready:audio.readyState,paused:audio.paused,muted:audio.muted,volume:audio.volume,error:audio.error?.code}));} audio.loop=!['se','oneshot'].includes(cmd.channel)&&cmd.loop!==false;
     audio.muted=muted;audio.volume=0;
     if(cmd.startAt>0)audio.currentTime=Number(cmd.startAt);
     function failed(e){
       if(item.stopped)return;
+      if(cmd.linkedSE)audioDiag('route.reject',{mode,name:e?.name,message:e?.message,context:ctx?.state});
       if(e?.name==='NotAllowedError'){item.blocked=true;soundButton.textContent='♪!';soundButton.setAttribute('aria-label','音声を再開');return;}
-      if(item.audio===audio&&!(audio instanceof Audio)){
+      if(mode==='auto'&&item.audio===audio&&!(audio instanceof Audio)){
         // A remote asset may support media playback but not Web Audio CORS or decoding.
         const replacement=new Audio(cmd.src);replacement.loop=audio.loop;replacement.volume=audio.volume;replacement.muted=muted;replacement.onended=audio.onended;
         audio.removeAttribute('src');item.audio=replacement;try{replacement.currentTime=Number(cmd.startAt)||0;}catch{}
@@ -437,7 +443,7 @@ export function pageEffects(layer,soundButton){
       }
       console.warn('漫画の音源を再生できませんでした',e);item.onFailure?.();
     }
-    audio.play().catch(failed);ramp(item,Math.max(0,Math.min(1,cmd.volume??1)),fade);
+    audio.play().then(()=>{if(cmd.linkedSE)audioDiag('route.resolved',{mode,backend:useWeb?'web':'html',context:ctx?.state,muted:audio.muted,volume:audio.volume});}).catch(failed);ramp(item,Math.max(0,Math.min(1,cmd.volume??1)),fade);
     return item;
   }
   function stopLinked(item){if(item.cancelled)return;audioDiag("linked.cancel",{playing:!!item.playing});clearTimeout(item.timer);item.cancelled=true;if(item.playing)stop(item.playing);linkedEffects.delete(item);}
@@ -447,7 +453,7 @@ export function pageEffects(layer,soundButton){
     if(!visible||inside||!spec?.src||!valid(spec.src)){audioDiag("linked.skip");return;}
     const cmd={channel:'oneshot',action:'play',src:spec.src,volume:shapeNumber(spec.volume,1,0,1),linkedSE:true};
     const item={timer:0,cancelled:false,playing:null};linkedEffects.add(item);
-    const ctx=context();if(ctx)loadBuffer(cmd.src,ctx,linkedBuffers,4).catch(()=>{});
+    const ctx=context();if(ctx&&diagMode!=='html')loadBuffer(cmd.src,ctx,linkedBuffers,4).catch(()=>{});
     const launch=()=>{audioDiag("linked.launch",{cancelled:item.cancelled});if(item.cancelled)return;item.playing=play(cmd);if(!item.playing){stopLinked(item);return;}item.playing.audio.onended=()=>stopLinked(item);item.playing.onFailure=()=>stopLinked(item);};
     if(delay>0)item.timer=setTimeout(launch,delay);else launch();
     return ()=>stopLinked(item);
