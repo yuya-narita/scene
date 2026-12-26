@@ -1,4 +1,4 @@
-import {audioDiag,mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-audio-r5d2b3';
+import {audioDiag,mangaWordEntries,playMangaWords,stopMangaWords,exitWebtoonWord,startMangaParticles,stopMangaParticles} from './page-effects.mjs?v=manga-audio-r5d2b4';
 
 // All measurements use the stable placement wrapper, never the animated ink.
 // The stage clips the zoomed scroller; intersect both and the page itself.
