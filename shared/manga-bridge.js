@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-audio-r5d2b5', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-audio-r5d2c', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
