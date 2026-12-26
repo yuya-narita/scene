@@ -1,6 +1,6 @@
-const diagRows=[]; const diagStart=performance.now(); let diagView; let diagProbe=()=>{}; let diagPrepare=()=>{}; let diagBank=()=>{}; let diagMode="auto"; try{const m=sessionStorage.getItem("ahako-r5d2c-mode");if(["auto","web","html","reuse","bank"].includes(m))diagMode=m;}catch{}
+const diagRows=[]; const diagStart=performance.now(); let diagView; let diagProbe=()=>{}; let diagPrepare=()=>{}; let diagBank=()=>{}; let diagMode="auto"; try{const m=sessionStorage.getItem("ahako-r5d2d-mode");if(["auto","web","html","reuse","bank"].includes(m))diagMode=m;}catch{}
 export function audioDiag(event,data={}){try{diagRows.push(`${Math.round(performance.now()-diagStart)}ms ${event} ${JSON.stringify(data)}`);if(diagRows.length>1500)diagRows.shift();if(diagView&&!diagView.hidden)diagView.querySelector('textarea').value=diagRows.join('\n');}catch{}}
-function installAudioDiag(){if(diagView)return;const button=document.createElement('button');button.textContent='音診断 R5D2C';button.style.cssText='position:fixed;right:8px;top:65px;z-index:2147483646;font-size:12px;padding:5px';const panel=document.createElement('div');diagView=panel;panel.hidden=true;panel.style.cssText='position:fixed;inset:12% 4%;z-index:2147483647;background:#fff;color:#111;padding:10px;';const area=document.createElement('textarea');area.readOnly=true;area.style.cssText='width:100%;height:70%;font-size:12px';const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>panel.hidden=true;const copy=document.createElement('button');copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);}catch{area.focus();area.select();}};const mode=document.createElement('select');for(const [v,t] of [['auto','自動（iOS Media Bank優先）'],['web','Web Audio 固定'],['html','HTML Audio 固定'],['reuse','許可済みAudio再利用'],['bank','Media Bank 固定']]){const o=document.createElement('option');o.value=v;o.textContent=t;mode.append(o);}mode.value=diagMode;mode.onchange=()=>{diagMode=mode.value;try{sessionStorage.setItem('ahako-r5d2c-mode',diagMode);}catch{}audioDiag('mode.change',{mode:diagMode});};const hint=document.createElement('div');hint.textContent='画像同期SEのみ。変更後は対象画像を画面外へ戻して再表示、または作品を開き直す。';const controls=document.createElement('div');for(const [kind,label] of [['web','Web直接再生'],['html','HTML直接再生'],['reuse','再利用Audio準備・再生']]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>diagProbe(kind);controls.append(b);}const bankButton=document.createElement('button');bankButton.textContent='Media Bank準備';bankButton.onclick=()=>diagBank();controls.append(bankButton);area.style.height='50%';const diveHint=document.createElement('div');diveHint.textContent='Dive BGM：自動（事前準備 → シーク完了待ち）。BGMの切替設定は不要。Dive SE：画像同期SEと共通の4枠。';area.style.height='50%';panel.style.overflowY='auto';panel.append(mode,hint,controls,diveHint,area,copy,close);button.onclick=()=>{diagPrepare();area.value=diagRows.join('\n');panel.hidden=false;};for(const node of [button,panel])for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])node.addEventListener(type,e=>e.stopPropagation());document.body.append(button,panel);audioDiag('diagnostic R5D2C',{mode:diagMode,diveMusic:'hybrid',diveSE:'shared-se-bank'});}
+function installAudioDiag(){if(diagView)return;const button=document.createElement('button');button.textContent='音診断 R5D2D';button.style.cssText='position:fixed;right:8px;top:65px;z-index:2147483646;font-size:12px;padding:5px';const panel=document.createElement('div');diagView=panel;panel.hidden=true;panel.style.cssText='position:fixed;inset:12% 4%;z-index:2147483647;background:#fff;color:#111;padding:10px;';const area=document.createElement('textarea');area.readOnly=true;area.style.cssText='width:100%;height:70%;font-size:12px';const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>panel.hidden=true;const copy=document.createElement('button');copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);}catch{area.focus();area.select();}};const mode=document.createElement('select');for(const [v,t] of [['auto','自動（iOS Media Bank優先）'],['web','Web Audio 固定'],['html','HTML Audio 固定'],['reuse','許可済みAudio再利用'],['bank','Media Bank 固定']]){const o=document.createElement('option');o.value=v;o.textContent=t;mode.append(o);}mode.value=diagMode;mode.onchange=()=>{diagMode=mode.value;try{sessionStorage.setItem('ahako-r5d2d-mode',diagMode);}catch{}audioDiag('mode.change',{mode:diagMode});};const hint=document.createElement('div');hint.textContent='画像同期SEのみ。変更後は対象画像を画面外へ戻して再表示、または作品を開き直す。';const controls=document.createElement('div');for(const [kind,label] of [['web','Web直接再生'],['html','HTML直接再生'],['reuse','再利用Audio準備・再生']]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>diagProbe(kind);controls.append(b);}const bankButton=document.createElement('button');bankButton.textContent='Media Bank準備';bankButton.onclick=()=>diagBank();controls.append(bankButton);area.style.height='50%';const diveHint=document.createElement('div');diveHint.textContent='Dive BGM：自動（事前準備 → シーク完了待ち）。BGMの切替設定は不要。Dive SE：画像同期SEと共通の4枠。表紙・カメラルートの先読みを自動適用。';area.style.height='50%';panel.style.overflowY='auto';panel.append(mode,hint,controls,diveHint,area,copy,close);button.onclick=()=>{diagPrepare();area.value=diagRows.join('\n');panel.hidden=false;};for(const node of [button,panel])for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])node.addEventListener(type,e=>e.stopPropagation());document.body.append(button,panel);audioDiag('diagnostic R5D2D',{mode:diagMode,diveMusic:'hybrid',diveSE:'shared-se-bank',sePreload:'cover+route'});}
 const mangaFrameGeometry={
 _handdrawnSeed(source) {
       let hash=2166136261;
@@ -395,7 +395,7 @@ export function pageEffects(layer,soundButton){
   function warmMusic(){if(iosDevice&&!editor&&parentBankBridge?.getMusicBank)return;const ctx=context();if(!ctx||!visible)return;for(const c of scenes[index]?.audio||[])if(['bgm','ambient'].includes(c.channel)&&c.action!=='stop'&&c.src&&valid(c.src))loadBuffer(c.src,ctx).catch(()=>{});}
   // Keep short synchronized sounds separate from the two-track music cache.
   function warmLinked(){
-    if(bankPreloadEnabled()){scheduleBankWarm();if(iosBank.ready)return;}
+    if(bankPreloadEnabled()){scheduleBankWarm();if(iosBank.ready||iosBank.pending)return;}
     const ctx=context();if(!ctx||!visible)return;
     const srcs=new Set();
     for(const i of webtoonMode?[index,index+1,index-1]:[index,index+1]){
@@ -430,36 +430,88 @@ export function pageEffects(layer,soundButton){
     if(!scenes.some(s=>s?.mangaImageLayers?.some(a=>a.mangaSE?.src&&valid(a.mangaSE.src))||s?.audio?.some(c=>['se','oneshot'].includes(c.channel)&&['dive','node'].includes(c.mangaScope)&&c.action!=='stop'&&c.src&&valid(c.src))))return;
     prepareBank(reason);
   }
-  // Preload only idle, authorized media elements. Preserve duplicate sources for overlapping SE.
-  let bankWarmTimer=0,bankWarmRetries=0;
+  // One shared four-slot SE pool: never reserve or play media during preloading.
+  // The cover may prepare a target page before body visibility; Dive prepares
+  // upcoming unfired cues and delayed cues. BGM has its own separate pool.
+  let bankWarmTimer=0,bankWarmRetries=0,coverPage=-1,coverAlternate=-1,initialSEUntil=0;
+  const bankWarmRanks=new Map();
   function bankPreloadEnabled(){return iosDevice&&!editor&&(diagMode==='auto'||diagMode==='bank');}
   function bankSource(src){try{return new URL(src,document.baseURI).href;}catch{return src;}}
-  function cancelBankWarm(){clearTimeout(bankWarmTimer);bankWarmTimer=0;bankWarmRetries=0;}
+  function canWarmBank(){return bankPreloadEnabled()&&!ending&&(visible||coverPage>=0);}
+  function cancelBankWarm(){clearTimeout(bankWarmTimer);bankWarmTimer=0;bankWarmRetries=0;bankWarmRanks.clear();}
   function scheduleBankWarm(reset=true){
     if(reset)bankWarmRetries=0;
-    if(bankWarmTimer||!bankPreloadEnabled()||!visible||inside||ending)return;
+    if(bankWarmTimer||!canWarmBank())return;
     bankWarmTimer=setTimeout(()=>{bankWarmTimer=0;warmBankMedia();},0);
   }
+  function prepareBankPage(n,alternate=-1){
+    if(visible||ending||!Number.isInteger(n)||!scenes[n]||!bankPreloadEnabled())return;
+    coverPage=n;coverAlternate=Number.isInteger(alternate)&&scenes[alternate]&&alternate!==n?alternate:-1;
+    cancelBankWarm();
+    audioDiag('bank.cover.prepare',{page:n+1,alternate:coverAlternate>=0?coverAlternate+1:null,ready:iosBank.ready,pending:iosBank.pending});
+    warmBankMedia();
+  }
+  function routeSEs(i){
+    return (scenes[i]?.audio||[]).filter(c=>['se','oneshot'].includes(c.channel)&&c.action!=='stop'&&c.src&&valid(c.src)&&(c.mangaScope==='dive'||c.mangaScope==='node'&&Number.isInteger(c.mangaNode))).sort((a,b)=>(a.mangaScope==='dive'?-1:a.mangaNode)-(b.mangaScope==='dive'?-1:b.mangaNode)||(Number(a.delay)||0)-(Number(b.delay)||0));
+  }
   function warmBankMedia(){
-    if(!bankPreloadEnabled()||!visible||inside||ending)return;
+    if(!canWarmBank())return;
     const slots=(iosBank.slots||[iosBank]).filter(s=>s.ready&&s.media);
-    if(iosBank.pending&&bankWarmRetries++<12){bankWarmTimer=setTimeout(()=>{bankWarmTimer=0;warmBankMedia();},150);}
+    // Poll only during authorization; finite so a closed work cannot leave
+    // an indefinite background task. New gestures can schedule another pass.
+    if(iosBank.pending&&bankWarmRetries++<40&&!bankWarmTimer)bankWarmTimer=setTimeout(()=>{bankWarmTimer=0;warmBankMedia();},50);
     if(!slots.length)return;
-    const desired=[];
-    // Current page first, then upcoming pages, retaining multiplicity within each page.
-    for(const i of [index,index+1,index+2,index-1]){
+    const idle=slots.filter(s=>!s.busy&&s.media.paused);
+    const phase=!visible?'cover':inside?'dive':'page',at=visible?index:coverPage;
+    const limit=inside?idle.length:slots.length,desired=[];
+    if(!limit)return;
+    const offer=(sources)=>{
       const counts=new Map();
-      for(const layer of scenes[i]?.mangaImageLayers||[]){const src=layer?.mangaSE?.src;if(!src||!valid(src))continue;const url=bankSource(src);counts.set(url,(counts.get(url)||0)+1);}
-      for(const [url,count] of counts){const have=desired.filter(x=>x===url).length;for(let j=have;j<count&&desired.length<slots.length;j++)desired.push(url);}
-      if(desired.length>=slots.length)break;
+      for(const c of sources){
+        if(!c.src||!valid(c.src))continue;
+        const src=bankSource(c.src),count=(counts.get(src)||0)+1;counts.set(src,count);
+        if(desired.filter(x=>x.src===src).length<count&&desired.length<limit)desired.push({...c,src});
+        if(desired.length>=limit)break;
+      }
+    };
+    const imageCues=i=>(scenes[i]?.mangaImageLayers||[]).map(x=>({src:x?.mangaSE?.src,kind:'image',page:i+1}));
+    const diveCue=(c,i)=>({src:c.src,kind:c.mangaScope==='dive'?'entry':'node',page:i+1,node:c.mangaNode});
+    if(inside){
+      // Already-triggered delayed cues are still upcoming. Busy slots do not
+      // satisfy future requests during Dive, even if their source is identical.
+      const pending=[...effects].filter(e=>e.diveSE&&e.delayTimer&&!e.stopped).sort((a,b)=>a.dueAt-b.dueAt).map(e=>diveCue(e.cmd,at));
+      const upcoming=routeSEs(at).filter(c=>c.mangaScope==='node'&&!fired.has(c)).map(c=>diveCue(c,at));
+      offer([...pending,...upcoming]);
+    }else{
+      // Keep current-page image precedence. On a cover also consider the
+      // alternate entry (restart/resume); never preload the entire book.
+      const pages=[...new Set([at,...(!visible&&coverAlternate>=0?[coverAlternate]:[]),at+1,at+2,at-1])].filter(i=>i>=0&&i<scenes.length);
+      for(const i of pages){
+        offer(imageCues(i));
+        offer(routeSEs(i).map(c=>diveCue(c,i)));
+        if(desired.length>=limit)break;
+      }
     }
-    const idle=slots.filter(s=>!s.busy),remaining=desired.slice();
-    // Busy slots already satisfy one copy; never alter their media.
-    for(const slot of slots.filter(s=>s.busy)){const i=remaining.indexOf(slot.media.src);if(i>=0)remaining.splice(i,1);}
+    const remaining=desired.map((c,rank)=>({...c,rank}));
+    bankWarmRanks.clear();
+    // Outside Dive, an active image SE already occupies one requested copy.
+    // Do not count active media as satisfying an upcoming Dive request.
+    if(!inside)for(const slot of slots.filter(s=>s.busy)){
+      const i=remaining.findIndex(c=>c.src===slot.media.src&&c.kind==='image');if(i>=0)remaining.splice(i,1);
+    }
+    // If unrelated active slots reduce capacity, keep the earliest requests
+    // rather than preserving lower-priority matching media at their expense.
+    remaining.splice(idle.length);
     const free=[];
-    for(const slot of idle){const i=remaining.indexOf(slot.media.src);if(i>=0)remaining.splice(i,1);else free.push(slot);}
-    for(const src of remaining){const slot=free.shift();if(!slot||slot.busy)break;const a=slot.media;
-      try{a.preload='auto';a.src=src;a.load();audioDiag('bank.preload',{slot:slot.id??0,page:index+1,readyState:a.readyState});}catch(e){audioDiag('bank.preloadError',{slot:slot.id??0,name:e?.name});}
+    for(const slot of idle){
+      const i=remaining.findIndex(c=>c.src===slot.media.src);
+      if(i>=0){const [c]=remaining.splice(i,1);bankWarmRanks.set(slot,c.rank);}
+      else free.push(slot);
+    }
+    for(const c of remaining){
+      const slot=free.shift();if(!slot||slot.busy)break;const a=slot.media;
+      try{a.preload='auto';a.src=c.src;a.load();bankWarmRanks.set(slot,c.rank);audioDiag('bank.preload',{slot:slot.id??0,page:at+1,phase,kind:c.kind,targetPage:c.page,node:c.node,readyState:a.readyState});}
+      catch(e){audioDiag('bank.preloadError',{slot:slot.id??0,name:e?.name});}
     }
   }
   function bankAudio(src,diveCmd=null){
@@ -467,9 +519,9 @@ export function pageEffects(layer,soundButton){
     const slots=iosBank.slots||[iosBank];
     const available=slots.filter(s=>s.ready&&s.media&&!s.busy);
     src=bankSource(src);
-    const slot=available.find(s=>s.media.src===src&&s.media.readyState>=3)||available.find(s=>s.media.src===src)||available[0];
+    const slot=available.find(s=>s.media.src===src&&s.media.readyState>=3)||available.find(s=>s.media.src===src)||available.slice().sort((a,b)=>(bankWarmRanks.get(b)??Infinity)-(bankWarmRanks.get(a)??Infinity))[0];
     if(!slot){audioDiag('bank.unavailable',{ready:iosBank.ready,busy:iosBank.busy});return null;}
-    const a=slot.media;const hit=a.src===src,readyState=a.readyState,acquiredAt=performance.now();slot.busy=true;iosBank.busy=!slots.some(s=>s.ready&&!s.busy);let released=false;a.pause();if(a.src!==src)a.src=src;if(!diveCmd){try{a.currentTime=0;}catch{}}
+    const a=slot.media;const hit=a.src===src,readyState=a.readyState,acquiredAt=performance.now();slot.busy=true;iosBank.busy=!slots.some(s=>s.ready&&!s.busy);let released=false;bankWarmRanks.delete(slot);a.pause();if(a.src!==src)a.src=src;if(!diveCmd&&(!hit||a.readyState<3||a.ended||a.seeking||Math.abs(a.currentTime)>.005)){try{a.currentTime=0;}catch{}}
     const detail=()=>({slot:slot.id??0,owner:parentBankBridge?'parent':'iframe',active:slots.filter(s=>s.busy).length});
     audioDiag('bank.acquire',{...detail(),activation:navigator.userActivation?.isActive,preloadHit:hit,readyState});
     if(diveCmd){
@@ -693,8 +745,19 @@ export function pageEffects(layer,soundButton){
     if(!visible||inside||!spec?.src||!valid(spec.src)){audioDiag("linked.skip");return;}
     const cmd={channel:'oneshot',action:'play',src:spec.src,volume:shapeNumber(spec.volume,1,0,1),linkedSE:true};
     const item={timer:0,cancelled:false,playing:null};linkedEffects.add(item);
-    const ctx=context();if(ctx&&!(bankPreloadEnabled()&&iosBank.ready)&&!['html','reuse','bank'].includes(diagMode))loadBuffer(cmd.src,ctx,linkedBuffers,4).catch(()=>{});
-    const launch=()=>{audioDiag("linked.launch",{cancelled:item.cancelled});if(item.cancelled)return;item.playing=play(cmd);if(!item.playing){stopLinked(item);return;}item.playing.audio.onended=()=>stopLinked(item);item.playing.onFailure=()=>stopLinked(item);};
+    const ctx=context();if(ctx&&!(bankPreloadEnabled()&&(iosBank.ready||iosBank.pending))&&!['html','reuse','bank'].includes(diagMode))loadBuffer(cmd.src,ctx,linkedBuffers,4).catch(()=>{});
+    let waitAt=0;
+    const launch=()=>{
+      if(item.cancelled)return;
+      // Only initial reading with an in-flight authorization gets a short
+      // bounded grace period. Never queue an SE behind a full authorized pool.
+      if(bankPreloadEnabled()&&diagMode==='auto'&&!iosBank.ready&&iosBank.pending&&(waitAt||performance.now()<initialSEUntil)){
+        if(!waitAt){waitAt=performance.now()||.001;audioDiag('bank.coldWait',{page:index+1,maxMs:240});}
+        if(performance.now()-waitAt<240){item.timer=setTimeout(launch,25);return;}
+      }
+      if(waitAt)audioDiag('bank.coldResume',{page:index+1,ready:iosBank.ready,reason:iosBank.ready?'ready':iosBank.pending?'timeout-fallback':'authorization-ended',waitMs:Math.round(performance.now()-waitAt)});
+      audioDiag("linked.launch",{cancelled:item.cancelled});item.playing=play(cmd);if(!item.playing){stopLinked(item);return;}item.playing.audio.onended=()=>stopLinked(item);item.playing.onFailure=()=>stopLinked(item);
+    };
     if(delay>0)item.timer=setTimeout(launch,delay);else launch();
     return ()=>stopLinked(item);
   };
@@ -709,8 +772,8 @@ export function pageEffects(layer,soundButton){
       };next();
     };
     if(Number(cmd.delay)>0){
-      const pending={cmd,diveSE,audio:{pause(){},removeAttribute(){},load(){}},delayTimer:0};effects.add(pending);
-      pending.delayTimer=setTimeout(()=>{effects.delete(pending);if(!pending.stopped)launch();},Math.min(30000,Number(cmd.delay)));
+      const delay=Math.min(30000,Number(cmd.delay));const pending={cmd,diveSE,audio:{pause(){},removeAttribute(){},load(){}},delayTimer:0,dueAt:performance.now()+delay};effects.add(pending);
+      pending.delayTimer=setTimeout(()=>{effects.delete(pending);if(!pending.stopped)launch();if(diveSE)scheduleBankWarm();},delay);
     }else launch();
   }
   function music(){
@@ -753,7 +816,8 @@ export function pageEffects(layer,soundButton){
     muted=!muted;soundButton.setAttribute('aria-pressed',String(muted));soundButton.textContent=muted?'音 OFF':'♪';for(const i of [...tracks.values(),...effects,...retiring,...[...linkedEffects].map(x=>x.playing).filter(Boolean)])i.audio.muted=muted;};
   return {
     unlock(reason="readerGesture"){autoBank(reason);if(iosDevice&&!editor)parentBankBridge?.prepareMusicBank?.(reason);const ctx=context(true);warmMusic();warmLinked();warmDiveMusic();for(const item of tracks.values()){if(!item.blocked||item.retrying)continue;item.retrying=true;item.audio.play().then(()=>{item.blocked=false;if(![...tracks.values(),...effects].some(i=>i.blocked)){soundButton.textContent=muted?'音 OFF':'♪';soundButton.setAttribute('aria-label','音の切り替え');}}).catch(()=>{}).finally(()=>{item.retrying=false;});}},
-    load(value){clearDivePrepared("load");for(const e of [...effects])if(e.diveSE)stop(e);stopAllLinked();cancelBankWarm();clearBank();syncParentBank();clearProbe();clearReuse();probeSpec=null;probeBuffer=null;linkedBuffers.clear();started.clear();fired.clear();scenes=value||[];soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src)||s?.mangaImageLayers?.some(a=>a.mangaSE?.src));},
+    preparePage(n,alternate=-1){prepareBankPage(n,alternate);},
+    load(value){coverPage=coverAlternate=-1;initialSEUntil=0;clearDivePrepared("load");for(const e of [...effects])if(e.diveSE)stop(e);stopAllLinked();cancelBankWarm();clearBank();syncParentBank();clearProbe();clearReuse();probeSpec=null;probeBuffer=null;linkedBuffers.clear();started.clear();fired.clear();scenes=value||[];soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src)||s?.mangaImageLayers?.some(a=>a.mangaSE?.src));},
     update(value){
       clearDivePrepared("update");const next=value||[];
       const signature=c=>JSON.stringify([c.channel,c.action,c.src,c.mangaScope,c.mangaNode,c.loop,c.startAt]);
@@ -762,27 +826,27 @@ export function pageEffects(layer,soundButton){
     },
     audition(cmd){if(!cmd?.src)return;if(['se','oneshot'].includes(cmd.channel)){once(cmd);return;}const old=tracks.get(cmd.channel);if(old){stop(old);tracks.delete(cmd.channel);}const actual=(scenes[index]?.audio||[]).find(c=>c.channel===cmd.channel&&c.src===cmd.src)||cmd;started.add(actual);const item=play(actual,(Number(actual.fadeIn)||0)/1000);if(item){item.targetVolume=actual.volume??1;tracks.set(cmd.channel,item);}},
     currentScene(){return scenes[index];},
-    setEditorPreview(value){editor=!!value;if(editor)clearDivePrepared("editor");},
+    setEditorPreview(value){editor=!!value;if(editor){coverPage=coverAlternate=-1;cancelBankWarm();clearDivePrepared("editor");}},
     setWebtoonMode(value){webtoonMode=!!value;},
     stopLinkedSE(){stopAllLinked();},
     replayWords(){if(visible&&!inside)playMangaWords(layer,scenes[index]);},
     stopWords(){stopMangaWords(layer);},
     words(scene){if(index>=0&&scenes[index]){Object.assign(scenes[index],scene);soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src)||s?.mangaImageLayers?.some(a=>a.mangaSE?.src));render(null);}},
-    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){clearDivePrepared("page-change");lastTextKey="";delete layer.dataset.wordsKey;routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;if(change||returning){warmMusic();warmLinked();}render(change?'page':null);warmDiveMusic();},
+    page(n){const returning=ending,fromCover=!visible&&!returning,preparedCover=coverPage>=0;coverPage=coverAlternate=-1;ending=false;endingCommands=[];if(fromCover)initialSEUntil=performance.now()+1500;const change=n!==index||(!visible&&!returning);if(change){clearDivePrepared("page-change");lastTextKey="";delete layer.dataset.wordsKey;routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;if(preparedCover){cancelBankWarm();warmBankMedia();}if(change||returning){warmMusic();warmLinked();}render(change?'page':null);warmDiveMusic();},
     position(p){
       if(!visible||!inside)return;
       const node=scenes[index]?.mangaTextNode,was=routePosition;routePosition=p;
       if(Number.isInteger(node)&&(was>=node)!==(p>=node))render('node');
-      let updateMusic=false;
+      let updateMusic=false,updateSE=false;
       for(const cmd of scenes[index]?.audio||[]){
         if(cmd.mangaScope!=='node'||!cmd.src||cmd.action==='stop'||!Number.isInteger(cmd.mangaNode)||p<cmd.mangaNode)continue;
-        if(['se','oneshot'].includes(cmd.channel)){if(!fired.has(cmd)){fired.add(cmd);once(cmd,true);}}
+        if(['se','oneshot'].includes(cmd.channel)){if(!fired.has(cmd)){fired.add(cmd);once(cmd,true);updateSE=true;}}
         else if(['bgm','ambient'].includes(cmd.channel)&&!started.has(cmd)){started.add(cmd);updateMusic=true;}
       }
-      if(updateMusic)music();
+      if(updateMusic)music();if(updateSE)scheduleBankWarm();
     },
-    dive(v){if(v===inside)return;if(v){stopAllLinked();audioDiag('dive.prep.enter',{page:index+1,mode:'hybrid',prepared:preparationReady(divePrepared)});}else clearDivePrepared("exit");inside=v;routePosition=-1;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);if(v)clearDivePrepared('entry-finished');else warmDiveMusic();},
-    end(commands=[]){clearDivePrepared("end");stopAllLinked();cancelBankWarm();ending=true;endingCommands=commands;visible=false;inside=false;for(const e of effects)stop(e);effects.clear();render(null);},
-    hide(retainBank=false){clearDivePrepared("hide");stopAllLinked();cancelBankWarm();if(!retainBank)clearBank();clearProbe();clearReuse();probeSpec=null;probeBuffer=null;ending=false;endingCommands=[];visible=false;inside=false;started.clear();fired.clear();buffers.clear();linkedBuffers.clear();render(null);for(const i of [...effects,...retiring])stop(i);effects.clear();}
+    dive(v){if(v===inside)return;if(v){stopAllLinked();audioDiag('dive.prep.enter',{page:index+1,mode:'hybrid',prepared:preparationReady(divePrepared)});}else clearDivePrepared("exit");inside=v;routePosition=-1;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);if(v)clearDivePrepared('entry-finished');else warmDiveMusic();scheduleBankWarm();},
+    end(commands=[]){coverPage=coverAlternate=-1;initialSEUntil=0;clearDivePrepared("end");stopAllLinked();cancelBankWarm();ending=true;endingCommands=commands;visible=false;inside=false;for(const e of effects)stop(e);effects.clear();render(null);},
+    hide(retainBank=false){coverPage=coverAlternate=-1;initialSEUntil=0;clearDivePrepared("hide");stopAllLinked();cancelBankWarm();if(!retainBank)clearBank();clearProbe();clearReuse();probeSpec=null;probeBuffer=null;ending=false;endingCommands=[];visible=false;inside=false;started.clear();fired.clear();buffers.clear();linkedBuffers.clear();render(null);for(const i of [...effects,...retiring])stop(i);effects.clear();}
   };
 }

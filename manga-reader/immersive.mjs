@@ -1,5 +1,5 @@
-import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-r5d2c';
-import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-audio-r5d2c';
+import {pageEffects,renderMangaWords,mangaWordEntries,fitMangaWordFrame,playMangaWords,stopMangaWords,setMangaImageResidency} from './page-effects.mjs?v=manga-audio-r5d2d';
+import {intersectRects,updateWebtoonLayer,suspendWebtoonWords} from './webtoon-words.mjs?v=manga-audio-r5d2d';
 import {positionText,relativePoint} from './text-placement.mjs?v=6-image-layers';
 import {onTap,positionSlide,settleSlide} from '../shared/manga-input.mjs?v=manga-media-3';
 import {parseImmersive} from './immersive-project.mjs?v=manga-publish-2';
@@ -502,7 +502,7 @@ function changePage(index,focus=true,scroll=true){
   setPlacementMode(null,false);
   resetZoom();
   if(editorPreview&&index!==pageIndex){fx.stopLinkedSE();if(webtoon)for(const row of webtoonRows)stopMangaWords(row.querySelector('.webtoon-words'));}
-  pageIndex=index;if(bodyVisible)fx.page(index);el('swipeGuide').hidden=true;
+  pageIndex=index;if(bodyVisible)fx.page(index);else fx.preparePage(index);el('swipeGuide').hidden=true;
   send('ahako-manga-position',{index});
   page=project.pages[index];
   if(!webtoon)preloadNeighbors();
@@ -748,6 +748,7 @@ async function start(event){
       el('previousPage').textContent=vertical?'↑':'‹';el('nextPage').textContent=vertical?'↓':'›';
     }
     pageIndex=clamp(Number.isInteger(event.data.startAt)?event.data.startAt:0,0,project.pages.length-1);
+    fx.preparePage(event.data.skipCover===true?pageIndex:0,pageIndex);
     page=project.pages[pageIndex];
     renderer=new ImmersiveRender(view,project,event.data.resources);
     await renderer.load();
@@ -781,6 +782,7 @@ document.addEventListener('pointerup',()=>fx.unlock(),{capture:true});
 document.addEventListener('touchend',()=>fx.unlock(),{capture:true,passive:true});
 document.addEventListener('keydown',()=>fx.unlock(),{capture:true});
 
+window.ahakoPrepareMangaPage=(rewind=false)=>{if(!bodyVisible)fx.preparePage(rewind?0:pageIndex);};
 window.ahakoUnlockMangaAudio=()=>fx.unlock("coverGesture");
 window.ahakoStopMangaAudio=(retainBank=false)=>leaveReading(null,retainBank);
 window.ahakoHoldMangaAudio=commands=>leaveReading(commands||[]);

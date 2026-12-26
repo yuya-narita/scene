@@ -1,6 +1,6 @@
 (() => {
   const root = new URL('../', document.currentScript.src);
-  const reader = new URL('manga-reader/immersive.html?v=manga-audio-r5d2c', root);
+  const reader = new URL('manga-reader/immersive.html?v=manga-audio-r5d2d', root);
   const shelf = new URL('bookstore/manga/', root);
   const workAssets = new URL('works/', shelf);
 
@@ -367,7 +367,7 @@
         switch (event.data?.kind) {
           case 'ahako-manga-ready':
             frame.contentWindow.postMessage({
-              kind:'ahako-manga-open', project:manga.project, scenes:doc.scenes, resources, startAt, author:doc.author
+              kind:'ahako-manga-open', project:manga.project, scenes:doc.scenes, resources, startAt, skipCover, author:doc.author
             }, reader.origin);
             break;
           case 'ahako-manga-opened':
@@ -422,7 +422,7 @@
       frame.src = reader.href;
       function startFromCover(rewind){
         if(screen!=='cover'||settling)return;
-        unlockAudio();endingSound?.prime();try{frame.contentWindow.ahakoUnlockMangaAudio?.();}catch{}
+        unlockAudio();endingSound?.prime();try{frame.contentWindow.ahakoPrepareMangaPage?.(rewind);frame.contentWindow.ahakoUnlockMangaAudio?.();}catch{}
         if(rewind)send('ahako-manga-select',{index:0});
         dragTo('page',0,forward);releaseSlide('page',true);
       }
