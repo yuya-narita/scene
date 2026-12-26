@@ -1,6 +1,7 @@
-const diagRows=[]; const diagStart=performance.now(); let diagView; let diagProbe=()=>{}; let diagPrepare=()=>{}; let diagBank=()=>{}; let diagMode="auto"; try{const m=sessionStorage.getItem("ahako-r5d2b-mode");if(["auto","web","html","reuse","bank"].includes(m))diagMode=m;}catch{}
+let diveTransitionMode="separate";try{if(sessionStorage.getItem("ahako-r5d2b2-dive-transition")==="legacy")diveTransitionMode="legacy";}catch{}
+const diagRows=[]; const diagStart=performance.now(); let diagView; let diagProbe=()=>{}; let diagPrepare=()=>{}; let diagBank=()=>{}; let diagMode="auto"; try{const m=sessionStorage.getItem("ahako-r5d2b2-mode");if(["auto","web","html","reuse","bank"].includes(m))diagMode=m;}catch{}
 export function audioDiag(event,data={}){try{diagRows.push(`${Math.round(performance.now()-diagStart)}ms ${event} ${JSON.stringify(data)}`);if(diagRows.length>1500)diagRows.shift();if(diagView&&!diagView.hidden)diagView.querySelector('textarea').value=diagRows.join('\n');}catch{}}
-function installAudioDiag(){if(diagView)return;const button=document.createElement('button');button.textContent='音診断 R5D2B';button.style.cssText='position:fixed;right:8px;top:65px;z-index:2147483646;font-size:12px;padding:5px';const panel=document.createElement('div');diagView=panel;panel.hidden=true;panel.style.cssText='position:fixed;inset:12% 4%;z-index:2147483647;background:#fff;color:#111;padding:10px;';const area=document.createElement('textarea');area.readOnly=true;area.style.cssText='width:100%;height:70%;font-size:12px';const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>panel.hidden=true;const copy=document.createElement('button');copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);}catch{area.focus();area.select();}};const mode=document.createElement('select');for(const [v,t] of [['auto','自動（iOS Media Bank優先）'],['web','Web Audio 固定'],['html','HTML Audio 固定'],['reuse','許可済みAudio再利用'],['bank','Media Bank 固定']]){const o=document.createElement('option');o.value=v;o.textContent=t;mode.append(o);}mode.value=diagMode;mode.onchange=()=>{diagMode=mode.value;try{sessionStorage.setItem('ahako-r5d2b-mode',diagMode);}catch{}audioDiag('mode.change',{mode:diagMode});};const hint=document.createElement('div');hint.textContent='画像同期SEのみ。変更後は対象画像を画面外へ戻して再表示、または作品を開き直す。';const controls=document.createElement('div');for(const [kind,label] of [['web','Web直接再生'],['html','HTML直接再生'],['reuse','再利用Audio準備・再生']]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>diagProbe(kind);controls.append(b);}const bankButton=document.createElement('button');bankButton.textContent='Media Bank準備';bankButton.onclick=()=>diagBank();controls.append(bankButton);area.style.height='50%';panel.append(mode,hint,controls,area,copy,close);button.onclick=()=>{diagPrepare();area.value=diagRows.join('\n');panel.hidden=false;};for(const node of [button,panel])for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])node.addEventListener(type,e=>e.stopPropagation());document.body.append(button,panel);audioDiag('diagnostic R5D',{mode:diagMode});}
+function installAudioDiag(){if(diagView)return;const button=document.createElement('button');button.textContent='音診断 R5D2B2';button.style.cssText='position:fixed;right:8px;top:65px;z-index:2147483646;font-size:12px;padding:5px';const panel=document.createElement('div');diagView=panel;panel.hidden=true;panel.style.cssText='position:fixed;inset:12% 4%;z-index:2147483647;background:#fff;color:#111;padding:10px;';const area=document.createElement('textarea');area.readOnly=true;area.style.cssText='width:100%;height:70%;font-size:12px';const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>panel.hidden=true;const copy=document.createElement('button');copy.textContent='コピー';copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);}catch{area.focus();area.select();}};const mode=document.createElement('select');for(const [v,t] of [['auto','自動（iOS Media Bank優先）'],['web','Web Audio 固定'],['html','HTML Audio 固定'],['reuse','許可済みAudio再利用'],['bank','Media Bank 固定']]){const o=document.createElement('option');o.value=v;o.textContent=t;mode.append(o);}mode.value=diagMode;mode.onchange=()=>{diagMode=mode.value;try{sessionStorage.setItem('ahako-r5d2b2-mode',diagMode);}catch{}audioDiag('mode.change',{mode:diagMode});};const hint=document.createElement('div');hint.textContent='画像同期SEのみ。変更後は対象画像を画面外へ戻して再表示、または作品を開き直す。';const controls=document.createElement('div');for(const [kind,label] of [['web','Web直接再生'],['html','HTML直接再生'],['reuse','再利用Audio準備・再生']]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>diagProbe(kind);controls.append(b);}const bankButton=document.createElement('button');bankButton.textContent='Media Bank準備';bankButton.onclick=()=>diagBank();controls.append(bankButton);area.style.height='50%';const diveMode=document.createElement('select');for(const [v,t] of [['separate','Dive音声切替：修正版'],['legacy','Dive音声切替：従来方式（比較）']]){const o=document.createElement('option');o.value=v;o.textContent=t;diveMode.append(o);}diveMode.value=diveTransitionMode;diveMode.onchange=()=>{diveTransitionMode=diveMode.value;try{sessionStorage.setItem('ahako-r5d2b2-dive-transition',diveTransitionMode);}catch{}audioDiag('dive.transition.mode',{mode:diveTransitionMode});};const diveHint=document.createElement('div');diveHint.textContent='Dive開始ノイズ比較用。切替後は作品を開き直すか、BGM開始前に戻って再試行。';area.style.height='43%';panel.append(mode,hint,controls,diveMode,diveHint,area,copy,close);button.onclick=()=>{diagPrepare();area.value=diagRows.join('\n');panel.hidden=false;};for(const node of [button,panel])for(const type of ['pointerdown','pointerup','touchstart','touchend','click'])node.addEventListener(type,e=>e.stopPropagation());document.body.append(button,panel);audioDiag('diagnostic R5D2B2',{mode:diagMode,diveTransitionMode});}
 const mangaFrameGeometry={
 _handdrawnSeed(source) {
       let hash=2166136261;
@@ -472,16 +473,16 @@ export function pageEffects(layer,soundButton){
     const a=slot.media;const hit=a.src===src,readyState=a.readyState,acquiredAt=performance.now();slot.busy=true;iosBank.busy=!slots.some(s=>s.ready&&!s.busy);let released=false;a.pause();if(a.src!==src)a.src=src;try{a.currentTime=0;}catch{}
     const detail=()=>({slot:slot.id??0,owner:parentBankBridge?'parent':'iframe',active:slots.filter(s=>s.busy).length});
     audioDiag('bank.acquire',{...detail(),activation:navigator.userActivation?.isActive,preloadHit:hit,readyState});
-    return {get volume(){return a.volume;},set volume(v){if(!released)a.volume=v;},get muted(){return a.muted;},set muted(v){if(!released)a.muted=v;},get loop(){return a.loop;},set loop(v){if(!released)a.loop=v;},get onended(){return a.onended;},set onended(v){if(!released)a.onended=v;},get currentTime(){return a.currentTime;},set currentTime(v){if(!released)a.currentTime=v;},play(){return a.play().then(()=>{if(!released)audioDiag('bank.playing',{...detail(),time:a.currentTime,paused:a.paused,preloadHit:hit,readyState,latencyMs:Math.round(performance.now()-acquiredAt)});});},pause(){if(!released)a.pause();},removeAttribute(){if(released)return;released=true;a.onended=null;a.pause();slot.busy=false;iosBank.busy=iosBank.ready&&!slots.some(s=>s.ready&&!s.busy);audioDiag('bank.release',detail());scheduleBankWarm();},load(){}};
+    return {bankState(){return {...detail(),released,time:a.currentTime,duration:Number.isFinite(a.duration)?a.duration:null,paused:a.paused,ended:a.ended,readyState:a.readyState,volume:a.volume,muted:a.muted};},get volume(){return a.volume;},set volume(v){if(!released)a.volume=v;},get muted(){return a.muted;},set muted(v){if(!released)a.muted=v;},get loop(){return a.loop;},set loop(v){if(!released)a.loop=v;},get onended(){return a.onended;},set onended(v){if(!released)a.onended=v;},get currentTime(){return a.currentTime;},set currentTime(v){if(!released)a.currentTime=v;},play(){return a.play().then(()=>{if(!released)audioDiag('bank.playing',{...detail(),time:a.currentTime,paused:a.paused,preloadHit:hit,readyState,latencyMs:Math.round(performance.now()-acquiredAt)});});},pause(){if(!released)a.pause();},removeAttribute(){if(released)return;released=true;a.onended=null;a.pause();slot.busy=false;iosBank.busy=iosBank.ready&&!slots.some(s=>s.ready&&!s.busy);audioDiag('bank.release',detail());scheduleBankWarm();},load(){}};
   }
   function musicBankAudio(cmd){
     const pool=parentBankBridge?.getMusicBank?.();if(!pool)return null;
     const src=bankSource(cmd.src),available=pool.slots.filter(s=>s.ready&&!s.busy);
     const slot=available.find(s=>s.media.src===src)||available[0];if(!slot)return null;
-    const a=slot.media;slot.busy=true;let released=false;const t=performance.now();a.pause();if(a.src!==src)a.src=src;try{a.currentTime=0;}catch{}
+    const a=slot.media;slot.busy=true;let released=false;const t=performance.now();const before={sameSource:a.src===src,time:a.currentTime,paused:a.paused,readyState:a.readyState,seeking:a.seeking};a.pause();if(a.src!==src)a.src=src;try{a.currentTime=0;}catch{}
     const detail=()=>({slot:slot.id,channel:cmd.channel,scope:cmd.mangaScope,time:a.currentTime,paused:a.paused,readyState:a.readyState,volume:a.volume,muted:a.muted});
     const listeners=[];for(const event of ['playing','waiting','stalled','error','ended']){const fn=()=>audioDiag('music.media.'+event,{...detail(),error:a.error?.code});a.addEventListener(event,fn);listeners.push([event,fn]);}
-    audioDiag('music.acquire',detail());
+    audioDiag('music.acquire',{...detail(),before,seeking:a.seeking});
     return {get volume(){return a.volume;},set volume(v){if(!released)a.volume=v;},get muted(){return a.muted;},set muted(v){if(!released)a.muted=v;},get loop(){return a.loop;},set loop(v){if(!released)a.loop=v;},get onended(){return a.onended;},set onended(v){if(!released)a.onended=v;},get currentTime(){return a.currentTime;},set currentTime(v){if(!released)a.currentTime=v;},play(){return a.play().then(()=>{if(!released){audioDiag('music.playing',{...detail(),latencyMs:Math.round(performance.now()-t)});setTimeout(()=>{if(!released)audioDiag('music.clock',detail());},1000);}});},pause(){if(!released)a.pause();},removeAttribute(){if(released)return;released=true;for(const [event,fn] of listeners)a.removeEventListener(event,fn);a.onended=null;a.pause();slot.busy=false;audioDiag('music.release',detail());},load(){}};
   }
   function clockProbe(ctx,label){if(!ctx)return;const t=ctx.currentTime,wall=performance.now();for(const ms of [100,500,1000,2600])setTimeout(()=>audioDiag('clock.sample',{label,ms,elapsed:Math.round(performance.now()-wall),state:ctx.state,time:ctx.currentTime,delta:ctx.currentTime-t}),ms);}
@@ -539,17 +540,64 @@ export function pageEffects(layer,soundButton){
     audio.play().then(()=>{if(cmd.linkedSE)audioDiag('route.resolved',{mode,backend:useWeb?'web':'html',context:ctx?.state,muted:audio.muted,volume:audio.volume});}).catch(failed);ramp(item,Math.max(0,Math.min(1,cmd.volume??1)),fade);
     return item;
   }
-  function stopLinked(item){if(item.cancelled)return;audioDiag("linked.cancel",{playing:!!item.playing});clearTimeout(item.timer);item.cancelled=true;if(item.playing)stop(item.playing);linkedEffects.delete(item);}
-  function stopAllLinked(){for(const item of [...linkedEffects])stopLinked(item);}
+  function stopLinked(item,reason="cancel"){
+    if(item.cancelled)return;
+    if(item.diveTail)audioDiag('dive.se.release',{reason,...item.playing?.audio.bankState?.()});
+    clearTimeout(item.tailMuteTimer);clearTimeout(item.tailStopTimer);
+    audioDiag("linked.cancel",{playing:!!item.playing});
+    clearTimeout(item.timer);item.cancelled=true;if(item.playing)stop(item.playing);linkedEffects.delete(item);
+  }
+  function stopAllLinked(){for(const item of [...linkedEffects])stopLinked(item,'lifecycle');}
+  function stopDiveTails(){for(const item of [...linkedEffects])if(item.diveTail)stopLinked(item,'leave-dive');}
+  // A/B test: only an iOS reader entering a Dive with a new BGM in the
+  // independent music bank. Don't delay its direct play() or alter its source.
+  function beginDiveLinkedHandoff(){
+    const startsBgm=(scenes[index]?.audio||[]).some(c=>c.channel==='bgm'&&['start','play'].includes(c.action)&&c.src&&valid(c.src)&&
+      ['dive','dive-continue'].includes(c.mangaScope)&&tracks.get('bgm')?.cmd!==c&&
+      (c.mangaScope!=='dive-continue'||!started.has(c)));
+    const musicPool=parentBankBridge?.getMusicBank?.();
+    const eligible=visible&&iosDevice&&!editor&&startsBgm&&Boolean(musicPool?.slots.some(s=>s.ready&&!s.busy));
+    if(eligible)audioDiag('dive.transition',{page:index+1,mode:diveTransitionMode,linked:linkedEffects.size,
+      states:[...linkedEffects].map(i=>i.playing?.audio.bankState?.()||{pending:!i.playing})});
+    if(!eligible||diveTransitionMode==='legacy'){stopAllLinked();return;}
+    cancelBankWarm();
+    for(const item of [...linkedEffects]){
+      const a=item.playing?.audio,state=a?.bankState?.();
+      // Pending, failed, stopped and non-bank sounds stay on the old path.
+      if(!state||state.released||state.paused||state.ended||state.readyState<3||state.time<=0){
+        stopLinked(item,'not-playing');continue;
+      }
+      // Keep only the existing sound briefly; no delayed/new SE may fire.
+      // A word-layer reset must not cancel the detached tail a second time.
+      item.diveTail=true;clearTimeout(item.timer);
+      const remaining=state.duration===null?Infinity:Math.max(0,(state.duration-state.time)*1000);
+      const natural=remaining<=160;
+      audioDiag('dive.se.tail',{...state,natural,limitMs:180});
+      if(!natural){
+        // iOS may ignore element.volume; mute before pausing as a fallback.
+        ramp(item.playing,0,.12);
+        item.tailMuteTimer=setTimeout(()=>{
+          if(item.cancelled)return;
+          a.muted=true;
+          audioDiag('dive.se.mute',{...a.bankState()});
+        },130);
+      }
+      item.tailStopTimer=setTimeout(()=>{
+        if(item.cancelled)return;
+        if(!a.bankState().ended)a.muted=true;
+        stopLinked(item,'tail-limit');
+      },180);
+    }
+  }
   linkedSEStart=(spec,delay)=>{
     audioDiag("linked.request",{visible,inside,src:!!spec?.src,delay});
     if(!visible||inside||!spec?.src||!valid(spec.src)){audioDiag("linked.skip");return;}
     const cmd={channel:'oneshot',action:'play',src:spec.src,volume:shapeNumber(spec.volume,1,0,1),linkedSE:true};
     const item={timer:0,cancelled:false,playing:null};linkedEffects.add(item);
     const ctx=context();if(ctx&&!(bankPreloadEnabled()&&iosBank.ready)&&!['html','reuse','bank'].includes(diagMode))loadBuffer(cmd.src,ctx,linkedBuffers,4).catch(()=>{});
-    const launch=()=>{audioDiag("linked.launch",{cancelled:item.cancelled});if(item.cancelled)return;item.playing=play(cmd);if(!item.playing){stopLinked(item);return;}item.playing.audio.onended=()=>stopLinked(item);item.playing.onFailure=()=>stopLinked(item);};
+    const launch=()=>{audioDiag("linked.launch",{cancelled:item.cancelled});if(item.cancelled)return;item.playing=play(cmd);if(!item.playing){stopLinked(item);return;}item.playing.audio.onended=()=>stopLinked(item,"ended");item.playing.onFailure=()=>stopLinked(item,"failed");};
     if(delay>0)item.timer=setTimeout(launch,delay);else launch();
-    return ()=>stopLinked(item);
+    return ()=>{if(!item.diveTail)stopLinked(item,"word-cancel");};
   };
   function once(cmd){const launch=()=>{let remaining=Math.max(1,Math.min(30,Math.round(Number(cmd.repeat??cmd.count)||1)));const next=()=>{const item=play(cmd,(Number(cmd.fadeIn)||0)/1000);if(item){effects.add(item);item.onFailure=()=>stop(item);item.audio.onended=()=>{stop(item);if(--remaining>0)next();};}};next();};if(Number(cmd.delay)>0){const pending={cmd,audio:{pause(){},removeAttribute(){},load(){}},delayTimer:0};effects.add(pending);pending.delayTimer=setTimeout(()=>{effects.delete(pending);if(!pending.stopped)launch();},Math.min(30000,Number(cmd.delay)));}else launch();}
   function music(){
@@ -607,7 +655,7 @@ export function pageEffects(layer,soundButton){
     replayWords(){if(visible&&!inside)playMangaWords(layer,scenes[index]);},
     stopWords(){stopMangaWords(layer);},
     words(scene){if(index>=0&&scenes[index]){Object.assign(scenes[index],scene);soundButton.hidden=!scenes.some(s=>s?.audio?.some(a=>a.src)||s?.mangaImageLayers?.some(a=>a.mangaSE?.src));render(null);}},
-    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){lastTextKey="";delete layer.dataset.wordsKey;routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;if(change||returning){warmMusic();warmLinked();}render(change?'page':null);},
+    page(n){const returning=ending;ending=false;endingCommands=[];const change=n!==index||(!visible&&!returning);if(change){stopDiveTails();lastTextKey="";delete layer.dataset.wordsKey;routePosition=-1;for(const e of effects)stop(e);effects.clear();inside=false;}index=n;visible=true;if(change||returning){warmMusic();warmLinked();}render(change?'page':null);},
     position(p){
       if(!visible||!inside)return;
       const node=scenes[index]?.mangaTextNode,was=routePosition;routePosition=p;
@@ -620,7 +668,7 @@ export function pageEffects(layer,soundButton){
       }
       if(updateMusic)music();
     },
-    dive(v){if(v===inside)return;if(v)stopAllLinked();inside=v;routePosition=-1;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);},
+    dive(v){if(v===inside)return;if(v)beginDiveLinkedHandoff();else stopDiveTails();inside=v;routePosition=-1;fired.clear();if(!v){for(const e of effects)if(e.cmd.mangaScope==='node'||e.cmd.mangaScope==='dive'){stop(e);effects.delete(e);}}render(v?'dive':null);},
     end(commands=[]){stopAllLinked();cancelBankWarm();ending=true;endingCommands=commands;visible=false;inside=false;for(const e of effects)stop(e);effects.clear();render(null);},
     hide(retainBank=false){stopAllLinked();cancelBankWarm();if(!retainBank)clearBank();clearProbe();clearReuse();probeSpec=null;probeBuffer=null;ending=false;endingCommands=[];visible=false;inside=false;started.clear();fired.clear();buffers.clear();linkedBuffers.clear();render(null);for(const i of [...effects,...retiring])stop(i);effects.clear();}
   };
