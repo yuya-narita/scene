@@ -476,5 +476,15 @@
     });
   }
 
-  window.AhakoMangaBridge = {open,prepareEndingAudio,stopEndingAudio,closeRetained,unlockAudio,getAudioContext:()=>mangaContext,getMangaBank:()=>mangaBank,getMusicBank:()=>musicBank,prepareMusicBank,prepareMangaBank,resetMangaBank,getMangaBankHistory:()=>bankHistory.slice()};
+  // R6B: text-work boundary only. Keep the running/retained manga, including
+  // its ending and Dive return path, untouched. No authorization/play here.
+  function releaseIdleForTextReader(){
+    if(!iosBankDevice||document.querySelector('.ahako-manga-dialog'))return false;
+    if(!endingSession&&!mangaBank.slots.length&&!musicBank.slots.length&&!mangaContext)return false;
+    stopEndingAudio();resetMangaBank();resetMusicBank();
+    const ctx=mangaContext;mangaContext=null;
+    if(ctx&&ctx.state!=='closed')try{ctx.close()?.catch?.(()=>{});}catch{}
+    bankLog('text.handoff.release');return true;
+  }
+  window.AhakoMangaBridge = {open,prepareEndingAudio,stopEndingAudio,closeRetained,unlockAudio,releaseIdleForTextReader,getAudioContext:()=>mangaContext,getMangaBank:()=>mangaBank,getMusicBank:()=>musicBank,prepareMusicBank,prepareMangaBank,resetMangaBank,getMangaBankHistory:()=>bankHistory.slice()};
 })();
